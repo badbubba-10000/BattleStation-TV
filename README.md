@@ -4,12 +4,12 @@
 
 # BattleStation TV
 
-### Your Entertainment Command Center
+### Your Entertainment. Your Interface. Your Way.
 
-A customizable, open-source IPTV media player for Windows and Android.
+A free, customizable IPTV and entertainment player for Windows, Android, Android TV, and Google TV. Built with privacy, personalization, and ease of use in mind.
 
-![Version](https://img.shields.io/badge/Version-2.5.0-blue)
-![Build](https://img.shields.io/badge/Build-8-blue)
+![Version](https://img.shields.io/badge/Version-2.6.0-blue)
+![Build](https://img.shields.io/badge/Build-9-blue)
 ![Windows](https://img.shields.io/badge/Windows-x64-0078D4)
 ![Android](https://img.shields.io/badge/Android-8.0%2B-3DDC84)
 ![License](https://img.shields.io/badge/License-GPLv3-green)
@@ -32,17 +32,27 @@ A customizable, open-source IPTV media player for Windows and Android.
 
 ## About BattleStation TV
 
-BattleStation TV is designed to provide a customizable entertainment experience using IPTV sources supplied by the user.
+BattleStation TV is a free, open-source entertainment player built around the idea that users should have control over how their entertainment looks, feels, and works.
 
-The application is derived from the open-source IPTVMac project and adapted for a distinct Windows and Android entertainment experience.
+Instead of being limited to a fixed interface, you can personalize your dashboard, change colors, customize layouts, organize your favorite content, and create a streaming experience that suits you.
 
-BattleStation TV is free and does not sell IPTV subscriptions or provide television channels, movies, series, or other streaming content.
+Whether you're watching live TV, catching up on your favorite series, or browsing for a movie, BattleStation TV is designed to make the experience simple, comfortable, and enjoyable.
 
-## Current Version
+Available for Windows, Android, Android TV, and Google TV.
 
-- Version: 2.5.0
-- Build: 8
-- Release name: Automatic Update System
+**Built for customization. Designed for everyday use. Developed with privacy in mind.**
+
+BattleStation TV does not provide IPTV subscriptions, channels, movies, or television series. Users must supply their own authorized media sources.
+
+This project is actively being developed, with new features, customization options, and improvements being added over time.
+
+## Release Information
+
+See the latest published GitHub release for the currently available stable version.
+
+- Prepared release: 2.6.0
+- Build: 9
+- Release name: Mobile Experience, Compatibility & Customization Update
 - Distribution: GitHub Releases
 - License: GNU General Public License version 3
 
@@ -102,11 +112,11 @@ Public end-to-end update verification requires published releases.
 | Windows x64 | Supported build |
 | Android phones | Supported build |
 | Android tablets | Supported build |
-| Android TV | Target platform |
-| Google TV | Target platform |
+| Android TV | Dedicated TV build available |
+| Google TV | Dedicated TV build available |
 | Android x86-64 emulators | Supported architecture |
 | Windows 32-bit | Not supported |
-| Android 32-bit | Not supported |
+| Android ARM 32-bit | Supported APK architecture |
 | Apple platforms | Not distributed |
 | Roku | Not supported |
 
@@ -116,7 +126,7 @@ Device compatibility may vary.
 
 Download installation packages from the official GitHub Releases page.
 
-Windows users should download the Setup.exe package.
+Windows users should download the Setup.exe package. Separate Android Mobile, Android TV and Universal APK packages are also available.
 
 Android users should download the APK package.
 
@@ -188,7 +198,7 @@ See [CHANGELOG.md](CHANGELOG.md).
 
 **BattleStation TV**
 
-Your Entertainment Command Center
+Your Entertainment. Your Interface. Your Way.
 
 Free. Customizable. Open Source.
 
