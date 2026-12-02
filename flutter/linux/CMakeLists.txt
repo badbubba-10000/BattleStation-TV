@@ -18,6 +18,10 @@ set(CMAKE_INSTALL_RPATH "$ORIGIN;$ORIGIN/lib")
 # Flutter bundles plugin targets with install(FILES), which does not rewrite
 # their build RPATH. Embed the final relative RPATH when linking them.
 set(CMAKE_BUILD_WITH_INSTALL_RPATH TRUE)
+# jni is a transitive Android dependency, not a Linux application API. Its
+# optional FFI plugin otherwise links to the hosted runner's private JDK path.
+# Keep Windows/Android JNI support in their own platform builds unchanged.
+set(CMAKE_DISABLE_FIND_PACKAGE_JNI TRUE)
 
 # Root filesystem for cross-building.
 if(FLUTTER_TARGET_PLATFORM_SYSROOT)
