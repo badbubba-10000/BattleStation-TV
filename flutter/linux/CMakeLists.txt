@@ -61,6 +61,13 @@ add_subdirectory(${FLUTTER_MANAGED_DIR})
 find_package(PkgConfig REQUIRED)
 pkg_check_modules(GTK REQUIRED IMPORTED_TARGET gtk+-3.0)
 
+# media_kit_video otherwise compiles a method-channel stub when no libs_*
+# package supplies this flag. The DEB uses Ubuntu's real libmpv instead.
+# Verify its development contract before enabling the actual native renderer.
+pkg_check_modules(BSTV_SYSTEM_MPV REQUIRED mpv>=0.37)
+pkg_check_modules(BSTV_SYSTEM_EPOXY REQUIRED epoxy)
+set(MEDIA_KIT_LIBS_AVAILABLE TRUE)
+
 # Application build; see runner/CMakeLists.txt.
 add_subdirectory("runner")
 
