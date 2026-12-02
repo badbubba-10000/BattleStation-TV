@@ -26,6 +26,8 @@ sed -i 's/^Version: .*/Version: 2.14.0-16/' "$work/previous/DEBIAN/control"
 dpkg-deb --root-owner-group --build "$work/previous" "$work/previous.deb"
 DEBIAN_FRONTEND=noninteractive apt-get install -y "$work/previous.deb"
 useradd --create-home --shell /bin/bash qa
+# install -d applies ownership only to the leaf; explicitly own XDG parents.
+install -d -o qa -g qa /home/qa/.config /home/qa/.cache /home/qa/.local /home/qa/.local/share
 for path in "/home/qa/.config/$app_id" "/home/qa/.local/share/$app_id" "/home/qa/.cache/$app_id"; do
   install -d -o qa -g qa "$path"
   printf 'synthetic-user-data\n' > "$path/preserve-test"

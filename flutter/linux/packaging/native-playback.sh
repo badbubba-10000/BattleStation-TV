@@ -10,7 +10,11 @@ ffmpeg -hide_banner -loglevel error -y -f lavfi -i 'testsrc2=size=320x180:rate=2
   -f lavfi -i 'sine=frequency=440:sample_rate=48000' -t 10 -c:v libx264 \
   -preset ultrafast -pix_fmt yuv420p -c:a aac -movflags +faststart "$fixtures/fixture.mp4"
 ffmpeg -hide_banner -loglevel error -y -i "$fixtures/fixture.mp4" -c copy -f mpegts "$fixtures/fixture.ts"
-pulseaudio --start --exit-idle-time=-1 --log-target="file:$HOME/pulse.log"
+if ! pulseaudio --start --exit-idle-time=-1 --log-target="file:$HOME/pulse.log"; then
+  echo 'Isolated PulseAudio startup failed.' >&2
+  cat "$HOME/pulse.log" >&2
+  exit 1
+fi
 pactl load-module module-null-sink sink_name=nativeqa >/dev/null
 pactl set-default-sink nativeqa
 parec --device=nativeqa.monitor --format=s16le --rate=48000 --channels=2 --raw > "$fixtures/audio-output.pcm" &
