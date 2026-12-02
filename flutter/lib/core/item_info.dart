@@ -1,3 +1,6 @@
+import 'provider_extras.dart';
+import 'content_rating.dart';
+
 import 'dart:convert';
 
 import 'package:sqlite3/sqlite3.dart';
@@ -17,8 +20,12 @@ class ItemInfo {
 
   /// 0...10 (null when the provider has none; panels send 0 or "" for "unrated").
   double? rating;
+  List<ContentRating> ratings = [];
+  Map<String, String> technical = {};
+  List<Map<String, dynamic>> collectionTitles = [];
   int? durationMinutes;
   String? trailerID;
+  String? collectionId, collectionName;
   Uri? posterURL, backdropURL;
 
   /// `response` is the whole answer; the details sit under `info` (a panel with nothing sends `"info": []`).
@@ -26,6 +33,9 @@ class ItemInfo {
     final i = ItemInfo();
     final d = response['info'];
     if (d is! Map) return i;
+    i.ratings = ContentRating.fromProvider(d);
+    i.technical = ProviderExtras.technical(d);
+    i.collectionTitles = ProviderExtras.collection(d['collection_titles']);
     T? pick<T>(List<String> keys, T? Function(Object?) f) {
       for (final k in keys) {
         final r = f(d[k]);
@@ -41,10 +51,28 @@ class ItemInfo {
     i.director = txt(['director'], 200);
     i.genre = txt(['genre'], 200);
     i.country = txt(['country'], 100);
-    final date = pick(['releasedate', 'release_date', 'releaseDate', 'year'], _date);
+    final date = pick([
+      'releasedate',
+      'release_date',
+      'releaseDate',
+      'year',
+    ], _date);
     if (date != null) {
       i.releaseDate = date.$1;
       i.year = date.$2;
+    }
+    final collection = d['belongs_to_collection'];
+    if (collection is Map) {
+      final id = collection['id']?.toString(),
+          name = _text(collection['name'], 200);
+      if (id != null &&
+          id != '0' &&
+          !id.startsWith('-') &&
+          RegExp(r'^[A-Za-z0-9_-]{1,96}$').hasMatch(id) &&
+          name != null) {
+        i.collectionId = id;
+        i.collectionName = name;
+      }
     }
     i.rating = _rating(d);
     i.durationMinutes = _minutes(d);
@@ -56,25 +84,42 @@ class ItemInfo {
 
   /// The cache row. Keys and absent-when-null match the Apple apps' Codable output.
   Map<String, dynamic> toJson() => {
-        'title': ?title,
-        'plot': ?plot,
-        'cast': ?cast,
-        'director': ?director,
-        'genre': ?genre,
-        'country': ?country,
-        'releaseDate': ?releaseDate,
-        'year': ?year,
-        'rating': ?rating,
-        'durationMinutes': ?durationMinutes,
-        'trailerID': ?trailerID,
-        'posterURL': ?posterURL?.toString(),
-        'backdropURL': ?backdropURL?.toString(),
-      };
+    'collectionId': ?collectionId,
+    'collectionName': ?collectionName,
+    'title': ?title,
+    'plot': ?plot,
+    'cast': ?cast,
+    'director': ?director,
+    'genre': ?genre,
+    'country': ?country,
+    'releaseDate': ?releaseDate,
+    'year': ?year,
+    'rating': ?rating,
+    if (technical.isNotEmpty) 'technical': technical,
+    if (collectionTitles.isNotEmpty) 'collectionTitles': collectionTitles,
+    if (ratings.isNotEmpty)
+      'ratings': [for (final rating in ratings) rating.toJson()],
+    'durationMinutes': ?durationMinutes,
+    'trailerID': ?trailerID,
+    'posterURL': ?posterURL?.toString(),
+    'backdropURL': ?backdropURL?.toString(),
+  };
 
   /// Throws on a value of the wrong type (the caller treats that row as missing); missing keys are fine.
   factory ItemInfo.fromJson(Map<String, dynamic> j) {
     Uri? uri(String k) => j[k] == null ? null : Uri.parse(j[k] as String);
     return ItemInfo()
+      ..technical = ProviderExtras.cachedTechnical(j['technical'])
+      ..collectionTitles = ProviderExtras.collection(j['collectionTitles'])
+      ..ratings = j['ratings'] is List
+          ? [
+              for (final value in (j['ratings'] as List).take(32))
+                if (ContentRating.fromJson(value) != null)
+                  ContentRating.fromJson(value)!,
+            ]
+          : []
+      ..collectionId = j['collectionId'] as String?
+      ..collectionName = j['collectionName'] as String?
       ..title = j['title'] as String?
       ..plot = j['plot'] as String?
       ..cast = j['cast'] as String?
@@ -92,11 +137,23 @@ class ItemInfo {
 
   /// Anything worth a details page. Images do not count: the list already shows the poster.
   bool get hasContent =>
-      plot != null || cast != null || director != null || genre != null || country != null || year != null ||
-      rating != null || durationMinutes != null || trailerID != null;
+      ratings.isNotEmpty ||
+      technical.isNotEmpty ||
+      collectionTitles.isNotEmpty ||
+      plot != null ||
+      cast != null ||
+      director != null ||
+      genre != null ||
+      country != null ||
+      year != null ||
+      rating != null ||
+      durationMinutes != null ||
+      trailerID != null;
 
   /// Always built by us from the validated id, never taken from the provider.
-  Uri? get trailerURL => trailerID != null && isVideoID(trailerID!) ? Uri.parse('https://www.youtube.com/watch?v=$trailerID') : null;
+  Uri? get trailerURL => trailerID != null && isVideoID(trailerID!)
+      ? Uri.parse('https://www.youtube.com/watch?v=$trailerID')
+      : null;
 
   static final _videoId = RegExp(r'^[A-Za-z0-9_-]{6,20}$');
   static bool isVideoID(String s) => _videoId.hasMatch(s);
@@ -107,7 +164,11 @@ class ItemInfo {
     if (v is bool) return null;
     if (v is List) return v.take(50).map(_string).nonNulls.join(', ');
     final s = str(v);
-    return s == null ? null : (s.length > 20000 ? s.substring(0, 20000) : s); // a hostile value never costs more than this
+    return s == null
+        ? null
+        : (s.length > 20000
+              ? s.substring(0, 20000)
+              : s); // a hostile value never costs more than this
   }
 
   /// Plain text only: no control or bidi-override characters, blank runs shortened, capped. Shown verbatim, never
@@ -137,7 +198,8 @@ class ItemInfo {
     return s.isEmpty ? null : s;
   }
 
-  static String _prefix(String s, int n) => s.length <= n ? s : String.fromCharCodes(s.runes.take(n));
+  static String _prefix(String s, int n) =>
+      s.length <= n ? s : String.fromCharCodes(s.runes.take(n));
 
   static final _number = RegExp(r'-?\d+(?:[.,]\d+)?');
   static double? _firstNumber(String? s) {
@@ -156,7 +218,9 @@ class ItemInfo {
 
   static double? _rating(Map d) {
     final r = _firstNumber(_string(d['rating']));
-    if (r != null && r > 0 && r <= 100) return _round1(r <= 10 ? r : r / 10); // a few panels use 0-100
+    if (r != null && r > 0 && r <= 100) {
+      return _round1(r <= 10 ? r : r / 10); // a few panels use 0-100
+    }
     final five = _firstNumber(_string(d['rating_5based']));
     if (five != null && five > 0 && five <= 5) return _round1(five * 2);
     return null;
@@ -168,7 +232,9 @@ class ItemInfo {
     int? ok(double m) => m.isFinite && m >= 0.5 && m <= 1440 ? m.round() : null;
     int? count(RegExp pattern, String s) {
       final m = pattern.firstMatch(s);
-      return m == null ? null : int.tryParse(m.group(0)!.replaceAll(RegExp(r'\D'), ''));
+      return m == null
+          ? null
+          : int.tryParse(m.group(0)!.replaceAll(RegExp(r'\D'), ''));
     }
 
     int? parse(String s) {
@@ -234,8 +300,36 @@ class ItemInfo {
     return null;
   }
 
-  (String?, String?, String?, String?, String?, String?, String?, int?, double?, int?, String?, Uri?, Uri?) get _t =>
-      (title, plot, cast, director, genre, country, releaseDate, year, rating, durationMinutes, trailerID, posterURL, backdropURL);
+  (
+    String?,
+    String?,
+    String?,
+    String?,
+    String?,
+    String?,
+    String?,
+    int?,
+    double?,
+    int?,
+    String?,
+    Uri?,
+    Uri?,
+  )
+  get _t => (
+    title,
+    plot,
+    cast,
+    director,
+    genre,
+    country,
+    releaseDate,
+    year,
+    rating,
+    durationMinutes,
+    trailerID,
+    posterURL,
+    backdropURL,
+  );
   @override
   bool operator ==(Object other) => other is ItemInfo && other._t == _t;
   @override
@@ -247,33 +341,60 @@ abstract final class ItemInfoStore {
   static const ttl = Duration(days: 14);
 
   /// `maxAge: null` also returns an expired copy (for when the network fails). A row that cannot be read counts as missing.
-  static ItemInfo? cached(Database db,
-      {required int accountId, required ItemType type, required String streamId, DateTime? now, Duration? maxAge = ttl}) {
-    final rows = db.select('SELECT json, fetched FROM item_info WHERE accountId=? AND type=? AND streamId=?',
-        [accountId, type.name, streamId]);
+  static ItemInfo? cached(
+    Database db, {
+    required int accountId,
+    required ItemType type,
+    required String streamId,
+    DateTime? now,
+    Duration? maxAge = ttl,
+  }) {
+    final rows = db.select(
+      'SELECT json, fetched FROM item_info WHERE accountId=? AND type=? AND streamId=?',
+      [accountId, type.name, streamId],
+    );
     if (rows.isEmpty) return null;
     final fetched = parseDbDate(rows.first['fetched'] as String);
-    if (maxAge != null && (now ?? DateTime.now()).difference(fetched) > maxAge) return null;
+    if (maxAge != null &&
+        (now ?? DateTime.now()).difference(fetched) > maxAge) {
+      return null;
+    }
     final ItemInfo info;
     try {
-      info = ItemInfo.fromJson((jsonDecode(rows.first['json'] as String) as Map).cast<String, dynamic>());
+      info = ItemInfo.fromJson(
+        (jsonDecode(rows.first['json'] as String) as Map)
+            .cast<String, dynamic>(),
+      );
     } catch (_) {
       return null;
     }
     // The row outlives the app version that wrote it: links and the video id are checked again, whatever the file says.
     info.posterURL = safeImageUrl(info.posterURL?.toString());
     info.backdropURL = safeImageUrl(info.backdropURL?.toString());
-    if (info.trailerID != null && !ItemInfo.isVideoID(info.trailerID!)) info.trailerID = null;
+    if (info.trailerID != null && !ItemInfo.isVideoID(info.trailerID!)) {
+      info.trailerID = null;
+    }
     return info;
   }
 
-  static void save(Database db,
-      {required int accountId, required ItemType type, required String streamId, required ItemInfo info, DateTime? now}) {
+  static void save(
+    Database db, {
+    required int accountId,
+    required ItemType type,
+    required String streamId,
+    required ItemInfo info,
+    DateTime? now,
+  }) {
     final t = now ?? DateTime.now();
-    db.execute('DELETE FROM item_info WHERE fetched < ?', [dbDate(t.subtract(ttl))]); // titles nobody opens do not pile up
-    db.execute('''
+    db.execute('DELETE FROM item_info WHERE fetched < ?', [
+      dbDate(t.subtract(ttl)),
+    ]); // titles nobody opens do not pile up
+    db.execute(
+      '''
       INSERT INTO item_info (accountId,type,streamId,json,fetched) VALUES (?,?,?,?,?)
       ON CONFLICT(accountId,type,streamId) DO UPDATE SET json=excluded.json, fetched=excluded.fetched
-      ''', [accountId, type.name, streamId, jsonEncode(info.toJson()), dbDate(t)]);
+      ''',
+      [accountId, type.name, streamId, jsonEncode(info.toJson()), dbDate(t)],
+    );
   }
 }

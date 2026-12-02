@@ -120,12 +120,14 @@ class Harness {
     bool sync = false,
     Map<String, Object> prefs = const {},
     String? appVersion,
+    ReleaseClient? updateClient,
   }) async => (await tester.runAsync(
     () => _create(
       withAccount: withAccount,
       sync: sync,
       prefs: prefs,
       appVersion: appVersion,
+      updateClient: updateClient,
     ),
   ))!;
 
@@ -134,6 +136,7 @@ class Harness {
     required bool sync,
     required Map<String, Object> prefs,
     String? appVersion,
+    ReleaseClient? updateClient,
   }) async {
     // Most flow tests exercise the application after onboarding. Tour tests opt in explicitly.
     SharedPreferences.setMockInitialValues({
@@ -151,7 +154,8 @@ class Harness {
       dbPath: ':memory:',
       syncRunner: inlineSyncRunner(db, client: provider.client),
       client: provider.client,
-      updateClient: ReleaseClient(client: MockClient((_) async => http.Response('{}',404))),
+      updateClient: updateClient ??
+          ReleaseClient(client: MockClient((_) async => http.Response('{}', 404))),
       autoRefresh: false,
       appVersion: appVersion,
       searchDebounce: const Duration(milliseconds: 20),

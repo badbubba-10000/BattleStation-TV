@@ -1,3 +1,4 @@
+import 'package:iptvmac/ui/page_notice.dart';
 import 'package:flutter/material.dart';
 import 'package:iptvmac/downloads/download_entry.dart';
 import 'package:iptvmac/downloads/downloads_model.dart';
@@ -47,7 +48,7 @@ class DownloadButton extends StatelessWidget {
       }
       final messenger = ScaffoldMessenger.of(context);
       final r = await start(d);
-      if (r == AddResult.noUrl || r == AddResult.refused) messenger.showSnackBar(SnackBar(content: Text(Missing.downloadsCannotStart)));
+      if (r == AddResult.noUrl || r == AddResult.refused) messenger.showPageNotice(SnackBar(content: Text(d.storageError ?? Missing.downloadsCannotStart)));
     }
 
     return tonal ? IconButton.filledTonal(icon: icon, tooltip: tip, onPressed: onPressed) : IconButton(icon: icon, tooltip: tip, onPressed: onPressed);

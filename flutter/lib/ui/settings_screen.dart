@@ -1,4 +1,22 @@
+import 'entertainment_studio.dart';
+
+import 'package:iptvmac/ui/recovery_section.dart';
+import 'package:iptvmac/ui/page_notice.dart';
+import 'package:iptvmac/bstv/background_editor.dart';
+
+import 'download_settings.dart';
+
+import 'package:iptvmac/ui/download_storage_screen.dart';
+
 import 'update_screen.dart';
+import 'cloud_sync_screen.dart';
+import 'section_workspace.dart';
+
+import 'package:iptvmac/bstv/premium_surface.dart';
+
+import 'settings_edit_session.dart';
+import 'demo_session.dart';
+import 'demo_pages.dart';
 
 import 'dart:io' show Platform;
 
@@ -6,61 +24,263 @@ import 'package:iptvmac/ui/windows_startup_window_settings.dart';
 import 'package:iptvmac/bstv/guided_tour.dart';
 
 import 'dart:async';
-import 'dart:convert';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
-import 'package:iptvmac/ui/theme.dart';
 import 'package:iptvmac/app/device.dart';
 import 'package:intl/intl.dart';
 import 'package:iptvmac/app/library_model.dart';
 import 'package:iptvmac/core/backup.dart';
 import 'package:iptvmac/core/models.dart';
 import 'package:iptvmac/core/subscription_info.dart';
-import 'package:iptvmac/downloads/downloads_model.dart';
 import 'package:iptvmac/l10n/app_localizations.dart';
 import 'package:iptvmac/ui/about_screens.dart';
-import 'package:iptvmac/ui/downloads_screen.dart';
 import 'package:iptvmac/ui/missing_strings.dart';
 import 'package:iptvmac/ui/source_form.dart';
 import 'package:iptvmac/ui/tv.dart';
+import 'package:iptvmac/ui/demo_preview_screen.dart';
+import 'package:iptvmac/bstv/customize_screen.dart';
 import 'package:iptvmac/ui/widgets.dart';
 import 'package:provider/provider.dart';
 
 class SettingsScreen extends StatelessWidget {
-  const SettingsScreen({super.key});
+  const SettingsScreen({
+    super.key,
+    this.section,
+    this.embedded = false,
+    this.initialCategory,
+    this.demo,
+    this.editSession,
+  });
+  final SettingsEditSession? editSession;
+  final String? section;
+  final bool embedded;
+  final String? initialCategory;
+  final DemoSession? demo;
+
+  List<WorkspaceSection> _sections() => [
+    WorkspaceSection(
+      id: 'settings-home', label: 'Quick Settings', icon: const Icon(Icons.home_outlined),
+      description: 'Find settings by category or use the search field above.',
+      builder: (context) => ListView(padding: const EdgeInsets.all(16), children: [
+        const Text('Choose a category on the left, then choose a tab at the top. Changes are saved using each page’s existing controls.'),
+        for (final entry in const {
+          'presets': 'Change appearance preset', 'backgrounds': 'Change background',
+          'colors': 'Customize colors', 'sources': 'Manage IPTV accounts',
+          'metadata': 'Metadata & ratings', 'recovery': 'Backup & recovery',
+          'about-updates': 'About & updates',
+        }.entries)
+          ListTile(title: Text(entry.value), trailing: const Icon(Icons.chevron_right),
+            onTap: () => SectionWorkspace.open(context, entry.key)),
+      ]),
+    ),
+    WorkspaceSection(
+      id: 'recovery', label: 'Backup & Reset', icon: const Icon(Icons.settings_backup_restore_outlined),
+      description: 'Create and restore backups or reset appearance and application data.',
+      builder: (_) => const SettingsScreen(section: 'Recovery', embedded: true),
+    ),
+    WorkspaceSection(
+      id: 'updates', label: 'Updates', icon: const Icon(Icons.system_update),
+      description: 'Check for updates and manage update behavior.',
+      builder: (_) => const SettingsScreen(section: 'Updates', embedded: true),
+    ),
+    WorkspaceSection(
+      id: 'privacy', label: 'Privacy & local data', icon: const Icon(Icons.privacy_tip_outlined),
+      description: 'Privacy notices, local data and service connections.',
+      builder: (_) => const AboutScreen(embedded: true),
+    ),
+    WorkspaceSection(
+      id: 'themes', label: 'Themes', icon: const Icon(Icons.brightness_6_outlined),
+      description: 'Light, dark and system appearance preferences.',
+      builder: (_) => const SettingsScreen(section: 'Theme mode', embedded: true),
+    ),
+    WorkspaceSection(id: 'collections', label: 'Collections', icon: const Icon(Icons.video_library_outlined), description: 'Manage collections in your library.', builder: (_) => const EntertainmentStudio(initialTab: 'Collections', showTabs: false)),
+    WorkspaceSection(id: 'watchlists', label: 'Watchlists', icon: const Icon(Icons.video_library_outlined), description: 'Manage watchlists in your library.', builder: (_) => const EntertainmentStudio(initialTab: 'Watchlists', showTabs: false)),
+    WorkspaceSection(id: 'hidden-titles', label: 'Hidden Titles', icon: const Icon(Icons.video_library_outlined), description: 'Manage hidden titles in your library.', builder: (_) => const EntertainmentStudio(initialTab: 'Hidden', showTabs: false)),
+
+    WorkspaceSection(
+      id: 'sources',
+      label: 'IPTV Accounts',
+      icon: const Icon(Icons.storage),
+      description: 'Manage your media sources and provider connections.',
+      builder: (_) => const SettingsScreen(section: 'Sources', embedded: true),
+    ),
+    WorkspaceSection(
+      id: 'general',
+      label: 'General Preferences',
+      icon: const Icon(Icons.settings),
+      description: 'Application behavior, playback and general preferences.',
+      builder: (_) =>
+          const SettingsScreen(section: 'General & Playback', embedded: true),
+    ),
+    WorkspaceSection(
+      id: 'storage',
+      label: 'Downloads & Storage',
+      icon: const Icon(Icons.folder_open),
+      description: 'Manage downloads and storage locations.',
+      builder: (_) =>
+          const SettingsScreen(section: 'Downloads & Storage', embedded: true),
+    ),
+    WorkspaceSection(
+      id: 'library',
+      label: 'Library Visibility',
+      icon: const Icon(Icons.settings_backup_restore_outlined),
+      description: 'Manage library visibility, backups and stored data.',
+      builder: (_) =>
+          const SettingsScreen(section: 'Library & Backups', embedded: true),
+    ),
+    WorkspaceSection(
+      id: 'account',
+      label: 'Cloud Account',
+      icon: const Icon(Icons.account_circle_outlined),
+      description: 'Account and synchronization options for this edition.',
+      builder: (_) => const CloudSyncScreen(),
+    ),
+    WorkspaceSection(
+      id: 'help',
+      label: 'Help & Tutorial',
+      icon: const Icon(Icons.info_outline),
+      description:
+          'Demo Mode, help, privacy, application information and updates.',
+      builder: (_) => const SettingsScreen(
+        section: 'Help, Privacy & Updates',
+        embedded: true,
+      ),
+    ),
+    WorkspaceSection(
+      id: 'live',
+      label: 'Live TV',
+      icon: const Icon(Icons.live_tv),
+      description: 'Channel preview and Live TV behavior.',
+      builder: (_) => const SettingsScreen(section: 'Live TV', embedded: true),
+    ),
+    WorkspaceSection(
+      id: 'storage-locations',
+      label: 'Storage Locations',
+      icon: const Icon(Icons.folder_open),
+      description: 'Download and recording destinations.',
+      builder: (_) => const DownloadStorageScreen(embedded: true),
+    ),
+    WorkspaceSection(
+      id: 'backgrounds',
+      label: 'Backgrounds',
+      icon: const Icon(Icons.wallpaper_outlined),
+      description: 'Local gallery, image imports, adjustments and device/section overrides.',
+      builder: (_) => const BackgroundEditor(),
+    ),
+    WorkspaceSection(
+      id: 'about-updates',
+      label: 'About & Updates',
+      icon: const Icon(Icons.info_outline),
+      description:
+          'Version, release information, updates, privacy and licenses.',
+      builder: (_) => const AboutScreen(embedded: true),
+    ),
+    WorkspaceSection(
+      id: 'metadata',
+      label: 'Metadata & Ratings',
+      icon: const Icon(Icons.star_outline),
+      description: 'Local providers, ratings, discovery preferences and metadata caching.',
+      builder: (_) =>
+          const EntertainmentStudio(initialTab: 'Metadata & Ratings'),
+    ),
+  ];
 
   @override
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context);
-    return Scaffold(
-      appBar: AppBar(title: Text(l.settingsTitle)),
-      body: Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 640),
-          child: ListView(
-            padding: const EdgeInsets.only(bottom: 24),
-            scrollCacheExtent: tvCache(3000),
-            children: [
-              _SourcesSection(),
-              _LiveTvSection(),
-              if (Platform.isWindows)
-                const Padding(
-                  padding: EdgeInsets.all(16),
-                  child: WindowsStartupWindowSettings(),
+    if (section == null) {
+      return Scaffold(
+        appBar: AppBar(title: Text(l.settingsTitle)),
+        body: BstvCustomizeScreen(
+          editSession: editSession,
+          demoProgress: demo?.unlocks,
+          initialCategory: initialCategory,
+          settingsSections: demo == null
+              ? _sections()
+              : [
+                  WorkspaceSection(
+                    id: 'general',
+                    label: 'Demo Settings',
+                    icon: const Icon(Icons.settings),
+                    description:
+                        'Isolated sample settings and simulated services.',
+                    builder: (_) => DemoSettingsPage(session: demo!),
+                  ),
+                  WorkspaceSection(
+                    id: 'account',
+                    label: 'Cloud Account',
+                    icon: const Icon(Icons.account_circle_outlined),
+                    description: 'Simulated cloud account; no real connection.',
+                    builder: (_) => DemoCloudPage(session: demo!),
+                  ),
+                  WorkspaceSection(
+                    id: 'backgrounds',
+                    label: 'Backgrounds',
+                    icon: const Icon(Icons.wallpaper_outlined),
+                    description:
+                        'Shared background editor with isolated Demo memory.',
+                    builder: (_) => const BackgroundEditor(),
+                  ),
+                  WorkspaceSection(
+                    id: 'about-updates',
+                    label: 'About & Updates',
+                    icon: const Icon(Icons.info_outline),
+                    description: 'Shared application information with simulated update services.',
+                    builder: (_) => const AboutScreen(embedded: true),
+                  ),
+                ],
+        ),
+      );
+    }
+    bool show(String value) => section == value;
+    final body = Center(
+      child: ConstrainedBox(
+        constraints: BoxConstraints(maxWidth: embedded ? double.infinity : 840),
+        child: ListView(
+          padding: const EdgeInsets.only(bottom: 24),
+          scrollCacheExtent: tvCache(3000),
+          children: [
+            if (show('Sources')) _SourcesSection(),
+            if (show('Help, Privacy & Updates'))
+              ListTile(
+                key: const Key('open-private-demo'),
+                leading: const Icon(Icons.preview_outlined),
+                title: const Text('Explore Demo Mode'),
+                subtitle: const Text(
+                  'Fictional isolated library. Your real accounts stay separate.',
                 ),
-              _PreferencesSection(),
-              _UpdatesSection(),
-              _DownloadsTile(),
-              _HiddenCategoriesSection(),
-              _BackupSection(),
-              _ClearSection(),
-              TourHelpTile(),
-              _AboutTile(),
-            ],
-          ),
+                onTap: () => Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => const DemoPreviewScreen(),
+                  ),
+                ),
+              ),
+            if (show('Live TV')) _LiveTvSection(),
+            if (Platform.isWindows && show('General & Playback'))
+              const Padding(
+                padding: EdgeInsets.all(16),
+                child: WindowsStartupWindowSettings(),
+              ),
+            if (show('General & Playback')) const _PreferencesSection(includeAppearance: false),
+            if (show('Theme mode')) const _PreferencesSection(appearanceOnly: true),
+            if (show('Updates') || (show('Help, Privacy & Updates') && !embedded)) _UpdatesSection(),
+            if (show('Downloads & Storage')) const DownloadSettings(),
+            if (show('Library & Backups')) _HiddenCategoriesSection(),
+            if (show('Recovery') || (show('Library & Backups') && !embedded)) _BackupSection(),
+            if ((show('Recovery') || (show('Library & Backups') && !embedded)) && demo == null)
+              const RecoverySection(),
+            if (show('Recovery') || (show('Library & Backups') && !embedded)) _ClearSection(),
+            if (show('Help, Privacy & Updates')) TourHelpTile(),
+            if (show('Help, Privacy & Updates')) _AboutTile(),
+          ],
         ),
       ),
+    );
+    if (embedded) return body;
+    return Scaffold(
+      appBar: AppBar(title: Text(l.settingsTitle)),
+      body: body,
     );
   }
 }
@@ -140,12 +360,18 @@ class _Section extends StatelessWidget {
                 ),
               ),
             ),
-          Card(
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(Brand.radiusCard),
+          LayeredPanel(
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 8),
+              child: Column(
+                children: [
+                  for (var i = 0; i < children.length; i++) ...[
+                    if (i > 0) const SizedBox(height: 12),
+                    children[i],
+                  ],
+                ],
+              ),
             ),
-            clipBehavior: Clip.antiAlias,
-            child: Column(children: children),
           ),
           if (note != null)
             Padding(
@@ -308,6 +534,7 @@ class _SourcesSectionState extends State<_SourcesSection> {
             )
           : null,
       children: [
+        const _StartupPlaylistTile(),
         for (final (i, a) in m.accounts.indexed)
           _sourceRow(context, m, l, cs, i, a),
         ListTile(
@@ -323,8 +550,67 @@ class _SourcesSectionState extends State<_SourcesSection> {
   }
 }
 
+/// Startup policy is separate from switching the currently visible library.
+class _StartupPlaylistTile extends StatelessWidget {
+  const _StartupPlaylistTile();
+
+  @override
+  Widget build(BuildContext context) {
+    final m = context.watch<LibraryModel>();
+    final options = <String, String>{
+      'last': 'Last used playlist',
+      if (m.accounts.length > 1) 'all': 'All playlists',
+      for (final a in m.accounts)
+        if (a.id != null) a.id.toString(): a.name,
+    };
+    final saved = m.prefs.startupPlaylist ?? 'last';
+    final selected = options.containsKey(saved) ? saved : 'last';
+    return ListTile(
+      key: const Key('startup-playlist'),
+      leading: const Icon(Icons.playlist_play),
+      title: const Text('Startup playlist'),
+      subtitle: Text(options[selected]!),
+      onTap: () async {
+        final choice = await showDialog<String>(
+          context: context,
+          builder: (d) => SimpleDialog(
+            title: const Text('Open at startup'),
+            children: [
+              for (final entry in options.entries)
+                ListTile(
+                  autofocus: isTelevision && entry.key == selected,
+                  title: Text(entry.value),
+                  trailing: entry.key == selected
+                      ? const Icon(Icons.check)
+                      : null,
+                  onTap: () => Navigator.pop(d, entry.key),
+                ),
+              if (isTelevision)
+                SimpleDialogOption(
+                  onPressed: () => Navigator.pop(d),
+                  child: const Text('Cancel'),
+                ),
+            ],
+          ),
+        );
+        if (choice == null || !context.mounted) return;
+        try {
+          await m.setStartupPlaylist(choice == 'last' ? null : choice);
+        } catch (_) {
+          if (context.mounted) {
+            ScaffoldMessenger.of(context).showPageNotice(
+              const SnackBar(content: Text('Could not save startup playlist')),
+            );
+          }
+        }
+      },
+    );
+  }
+}
+
 class _PreferencesSection extends StatelessWidget {
-  const _PreferencesSection();
+  const _PreferencesSection({this.includeAppearance = true, this.appearanceOnly = false});
+  final bool includeAppearance, appearanceOnly;
 
   @override
   Widget build(BuildContext context) {
@@ -341,7 +627,7 @@ class _PreferencesSection extends StatelessWidget {
         _Section(
           title: null,
           children: [
-            ListTile(
+            if (!appearanceOnly) ListTile(
               title: Text(l.settingsRefresh),
               subtitle: Text(labels[m.refreshHours] ?? labels[0]!),
               onTap: () async {
@@ -373,7 +659,7 @@ class _PreferencesSection extends StatelessWidget {
                 if (h != null) m.setRefreshHours(h);
               },
             ),
-            ListTile(
+            if (includeAppearance) ListTile(
               title: Text(l.settingsAppearance),
               subtitle: Padding(
                 padding: const EdgeInsets.only(top: 8),
@@ -410,7 +696,7 @@ class _PreferencesSection extends StatelessWidget {
                 ),
               ),
             ),
-            SwitchListTile(
+            if (!appearanceOnly) SwitchListTile(
               key: const Key('favorites-az-switch'),
               title: Text(l.settingsFavoritesAZ),
               value: m.prefs.favoritesSortAZ,
@@ -418,7 +704,7 @@ class _PreferencesSection extends StatelessWidget {
             ),
           ],
         ),
-        _Section(
+        if (!appearanceOnly) _Section(
           title: null,
           note: Text(Missing.languageNote),
           children: [
@@ -508,24 +794,8 @@ class _BackupSection extends StatelessWidget {
   const _BackupSection();
 
   void _say(BuildContext context, String text) =>
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
-
-  Future<void> _export(BuildContext context) async {
-    final l = AppLocalizations.of(context);
-    final m = context.read<LibraryModel>();
-    try {
-      final saved = await FilePicker.saveFile(
-        fileName: 'IPTVMac backup.json',
-        bytes: utf8.encode(m.backupJson()),
-        mimeType: 'application/json',
-        type: FileType.custom,
-        allowedExtensions: ['json'],
-      );
-      if (saved != null && context.mounted) _say(context, l.backupExported);
-    } catch (e) {
-      if (context.mounted) _say(context, '${l.backupFailed}: $e');
-    }
-  }
+      ScaffoldMessenger.of(context)
+          .showPageNotice(SnackBar(content: Text(text)));
 
   Future<void> _import(BuildContext context) async {
     final l = AppLocalizations.of(context);
@@ -558,11 +828,6 @@ class _BackupSection extends StatelessWidget {
       title: l.settingsBackup,
       note: Text(l.backupWarn),
       children: [
-        ListTile(
-          leading: Icon(Icons.upload_file, color: cs.primary),
-          title: Text(l.backupExport),
-          onTap: () => _export(context),
-        ),
         ListTile(
           leading: Icon(Icons.download, color: cs.primary),
           title: Text(l.backupImport),
@@ -604,35 +869,6 @@ class _ClearSection extends StatelessWidget {
               }
             },
           ),
-      ],
-    );
-  }
-}
-
-class _DownloadsTile extends StatelessWidget {
-  const _DownloadsTile();
-
-  @override
-  Widget build(BuildContext context) {
-    if (!context.watch<DownloadsModel>().enabled) {
-      return const SizedBox.shrink();
-    }
-    final l = AppLocalizations.of(context);
-    return _Section(
-      title: null,
-      children: [
-        ListTile(
-          key: const Key('downloads-tile'),
-          leading: Icon(
-            Icons.arrow_circle_down_outlined,
-            color: Theme.of(context).colorScheme.primary,
-          ),
-          title: Text(l.downloadsTitle),
-          trailing: const Icon(Icons.chevron_right),
-          onTap: () => Navigator.of(context).push(
-            MaterialPageRoute<void>(builder: (_) => const DownloadsScreen()),
-          ),
-        ),
       ],
     );
   }

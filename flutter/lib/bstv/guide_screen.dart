@@ -1,3 +1,6 @@
+import 'package:iptvmac/ui/page_notice.dart';
+import 'interface_colors.dart';
+
 // BattleStation TV, 2026. GPLv3; see BSTV-NOTICE.md.
 import 'dart:async';
 
@@ -627,7 +630,21 @@ class _GuideScreenState extends State<GuideScreen> {
                                                             ? Theme.of(context)
                                                                   .colorScheme
                                                                   .primaryContainer
-                                                            : null,
+                                                            : interfaceColor(
+                                                                context,
+                                                                InterfaceColorRole
+                                                                    .guideProgramme,
+                                                                Theme.of(
+                                                                          context,
+                                                                        )
+                                                                        .cardTheme
+                                                                        .color ??
+                                                                    Theme.of(
+                                                                          context,
+                                                                        )
+                                                                        .colorScheme
+                                                                        .surfaceContainerLow,
+                                                              ),
                                                         margin:
                                                             const EdgeInsets.all(
                                                               1,
@@ -721,7 +738,11 @@ class _GuideScreenState extends State<GuideScreen> {
                         width: channelWidth,
                         height: 40,
                         child: Material(
-                          color: Theme.of(context).colorScheme.surface,
+                          color: interfaceColor(
+                            context,
+                            InterfaceColorRole.guideBackground,
+                            Theme.of(context).colorScheme.surface,
+                          ),
                           child: const Padding(
                             padding: EdgeInsets.all(8),
                             child: Text(
@@ -738,7 +759,11 @@ class _GuideScreenState extends State<GuideScreen> {
                         bottom: 0,
                         width: channelWidth,
                         child: Material(
-                          color: Theme.of(context).colorScheme.surface,
+                          color: interfaceColor(
+                            context,
+                            InterfaceColorRole.guideBackground,
+                            Theme.of(context).colorScheme.surface,
+                          ),
                           child: ListView.builder(
                             controller: _channelScroll,
                             itemCount: channels.length,
@@ -1011,7 +1036,7 @@ Future<void> programmeDialog(
                 core.dvr.schedule(core.dvr.forProgramme(channel, p));
                 Navigator.pop(dialog);
               } catch (_) {
-                ScaffoldMessenger.of(context).showSnackBar(
+                ScaffoldMessenger.of(context).showPageNotice(
                   const SnackBar(
                     content: Text(
                       'Unable to schedule recording. Check DVR settings and connection limits.',
@@ -1082,7 +1107,7 @@ Future<void> programmeDialog(
             onPressed: () {
               core.dvr.addSeriesRule(channel, p);
               Navigator.pop(dialog);
-              ScaffoldMessenger.of(context).showSnackBar(
+              ScaffoldMessenger.of(context).showPageNotice(
                 const SnackBar(
                   content: Text(
                     'Series rule saved for matching future programmes on this channel.',
@@ -1112,7 +1137,7 @@ Future<void> programmeDialog(
             onPressed: () {
               core.store.addReminder(p);
               Navigator.pop(dialog);
-              ScaffoldMessenger.of(context).showSnackBar(
+              ScaffoldMessenger.of(context).showPageNotice(
                 const SnackBar(content: Text('In-app reminder saved')),
               );
             },
@@ -1124,7 +1149,7 @@ Future<void> programmeDialog(
               try {
                 core.dvr.schedule(core.dvr.forProgramme(channel, p));
                 Navigator.pop(dialog);
-                ScaffoldMessenger.of(context).showSnackBar(
+                ScaffoldMessenger.of(context).showPageNotice(
                   const SnackBar(
                     content: Text(
                       'Recording scheduled. Keep BSTV running and device awake.',
@@ -1133,7 +1158,7 @@ Future<void> programmeDialog(
                 );
               } catch (e) {
                 ScaffoldMessenger.of(context)
-                    .showSnackBar(SnackBar(content: Text('$e')));
+                    .showPageNotice(SnackBar(content: Text('$e')));
               }
             },
             child: Text(
@@ -1289,7 +1314,8 @@ class GuideSourcesScreen extends StatelessWidget {
                 final windowChannelIds = {
                   for (final row in windowChannelRows) row['channel'] as String,
                 };
-                final mapped = mappedBySource[source.id] ?? const <GuideChannel>[];
+                final mapped =
+                    mappedBySource[source.id] ?? const <GuideChannel>[];
                 DateTime? utcTime(Object? value) => value is int
                     ? DateTime.fromMillisecondsSinceEpoch(value, isUtc: true)
                     : null;
@@ -1314,7 +1340,11 @@ class GuideSourcesScreen extends StatelessWidget {
                   ),
                 );
               }
-              final usable = guide.availableChannelKeys(scope, rangeFrom, rangeTo);
+              final usable = guide.availableChannelKeys(
+                scope,
+                rangeFrom,
+                rangeTo,
+              );
               final report = formatSafeEpgHealthReport(
                 entries,
                 totalLiveChannels: scope.length,
@@ -1325,7 +1355,7 @@ class GuideSourcesScreen extends StatelessWidget {
               );
               await Clipboard.setData(ClipboardData(text: report));
               if (!context.mounted) return;
-              ScaffoldMessenger.of(context).showSnackBar(
+              ScaffoldMessenger.of(context).showPageNotice(
                 const SnackBar(content: Text('Safe EPG report copied.')),
               );
             },
@@ -1375,7 +1405,7 @@ class GuideSourcesScreen extends StatelessWidget {
                   await guide.addXmltv(name.text, url.text);
                 } catch (_) {
                   if (context.mounted) {
-                    ScaffoldMessenger.of(context).showSnackBar(
+                    ScaffoldMessenger.of(context).showPageNotice(
                       const SnackBar(
                         content: Text('Enter a name and valid HTTP(S) URL'),
                       ),
@@ -1398,7 +1428,7 @@ class GuideSourcesScreen extends StatelessWidget {
                   await guide.addLocalFile(result!.name, path);
                 } catch (_) {
                   if (context.mounted) {
-                    ScaffoldMessenger.of(context).showSnackBar(
+                    ScaffoldMessenger.of(context).showPageNotice(
                       const SnackBar(
                         content: Text(
                           'Guide file could not be imported. See source diagnostics.',

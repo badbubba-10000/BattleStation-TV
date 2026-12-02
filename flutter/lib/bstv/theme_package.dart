@@ -1,5 +1,11 @@
+import 'home_rows.dart';
+import 'interface_presets.dart';
+import 'background_model.dart';
+
 // BattleStation TV theme sharing. No credentials or application branding.
 import 'dart:convert';
+
+import 'interface_colors.dart';
 
 import 'dashboard_model.dart';
 import 'interface_layout.dart';
@@ -13,13 +19,17 @@ class BstvThemePackage {
     required this.dashboardOrder,
     required this.hiddenWidgets,
     this.layouts = const {},
+    this.colors = const InterfaceColors(),
+    this.backgrounds = const BackgroundSet(),
     this.interface = const InterfaceLayout(),
     this.editor = const EditorPreferences(),
   });
-  static const version = 4;
+  static const version = 11;
   static const maxBytes = 262144;
+  static const legacyAccent = 0xFF7838D6;
   static const defaultAccent = 0xFF7838D6;
   static const accents = <int>[
+    0xFF00D9EE, 0xFF38BDF8,
     0xFF7838D6,
     0xFF186AC6,
     0xFF007D71,
@@ -34,6 +44,8 @@ class BstvThemePackage {
     0xFF169AD9, 0xFF2888C9, 0xFF4A83D9, 0xFF2789C7,
     0xFF3C91C1, 0xFF309B7F,
   ];
+  final InterfaceColors colors;
+  final BackgroundSet backgrounds;
   final InterfaceLayout interface;
   final EditorPreferences editor;
   final String appearance;
@@ -43,26 +55,28 @@ class BstvThemePackage {
   final Map<DashboardDevice, DashboardLayout> layouts;
   DashboardLayout layoutFor(DashboardDevice device) =>
       layouts[device] ??
-      arrangeDashboard(
-        DashboardLayout(
-          device: device,
-          widgets: [
-            for (final name in dashboardOrder)
-              DashboardInstance(
-                id: 'default-$name',
-                kind: DashboardKind.values.byName(name),
-                visible: !hiddenWidgets.contains(name),
-                width: name == 'featured'
-                    ? (device == DashboardDevice.desktop
-                          ? 1200
-                          : device == DashboardDevice.tablet
-                          ? 800
-                          : 400)
-                    : 400,
+      (interface.editableHome
+          ? factoryHomeRows(device, hiddenWidgets)
+          : arrangeDashboard(
+              DashboardLayout(
+                device: device,
+                widgets: [
+                  for (final name in dashboardOrder)
+                    DashboardInstance(
+                      id: 'default-$name',
+                      kind: DashboardKind.values.byName(name),
+                      visible: !hiddenWidgets.contains(name),
+                      width: name == 'featured'
+                          ? (device == DashboardDevice.desktop
+                                ? 1200
+                                : device == DashboardDevice.tablet
+                                ? 800
+                                : 400)
+                          : 400,
+                    ),
+                ],
               ),
-          ],
-        ),
-      );
+            ));
   BstvThemePackage withLayout(DashboardLayout layout) => BstvThemePackage(
     appearance: appearance,
     accentArgb: accentArgb,
@@ -71,6 +85,8 @@ class BstvThemePackage {
     layouts: {...layouts, layout.device: layout},
     editor: editor,
     interface: interface,
+    colors: colors,
+    backgrounds: backgrounds,
   );
 
   BstvThemePackage withEditor(EditorPreferences value) => BstvThemePackage(
@@ -81,6 +97,8 @@ class BstvThemePackage {
     layouts: layouts,
     editor: value,
     interface: interface,
+    colors: colors,
+    backgrounds: backgrounds,
   );
 
   BstvThemePackage withInterface(InterfaceLayout value) => BstvThemePackage(
@@ -91,25 +109,50 @@ class BstvThemePackage {
     layouts: layouts,
     editor: editor,
     interface: value,
+    colors: colors,
+    backgrounds: backgrounds,
+  );
+  BstvThemePackage withColors(InterfaceColors value) => BstvThemePackage(
+    appearance: appearance,
+    accentArgb: accentArgb,
+    dashboardOrder: dashboardOrder,
+    hiddenWidgets: hiddenWidgets,
+    layouts: layouts,
+    editor: editor,
+    interface: interface,
+    colors: value,
+    backgrounds: backgrounds,
+  );
+  BstvThemePackage withBackgrounds(BackgroundSet value) => BstvThemePackage(
+    appearance: appearance,
+    accentArgb: accentArgb,
+    dashboardOrder: dashboardOrder,
+    hiddenWidgets: hiddenWidgets,
+    layouts: layouts,
+    colors: colors,
+    interface: interface,
+    editor: editor,
+    backgrounds: value,
   );
   static List<String> get defaultOrder => [
     for (final kind in DashboardKind.values) kind.name,
   ];
 
-  factory BstvThemePackage.defaults() => BstvThemePackage(
-    appearance: 'dark',
-    accentArgb: defaultAccent,
-    dashboardOrder: defaultOrder,
-    hiddenWidgets: const [],
-  );
+  factory BstvThemePackage.defaults() => BstvInterfacePreset.factoryPreset.buildTheme();
 
   Map<String, Object> toJson() => {
     'format': 'bstvtheme',
-    'version': version,
+    'version': interface.homeRows
+        ? version
+        : backgrounds.scopes.isEmpty
+        ? 9
+        : 10,
+    if (backgrounds.scopes.isNotEmpty) 'backgrounds': backgrounds.toJson(),
     'appearance': appearance,
     'accent': accentArgb,
     'dashboardOrder': dashboardOrder,
     'hiddenWidgets': hiddenWidgets,
+    'colors': colors.toJson(),
     'editor': editor.toJson(),
     'interface': interface.toJson(),
     if (layouts.isNotEmpty)
@@ -140,12 +183,26 @@ class BstvThemePackage {
       'layouts',
       'editor',
       'interface',
+      'colors',
+      'backgrounds',
     };
     if (decoded.keys.any((key) => !allowed.contains(key))) {
       throw const FormatException('Unsupported theme field');
     }
     if (decoded['format'] != 'bstvtheme' ||
-        !{1, 2, 3, version}.contains(decoded['version'])) {
+        !{
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          version,
+        }.contains(decoded['version'])) {
       throw const FormatException('Unsupported theme version');
     }
     final appearance = decoded['appearance'];
@@ -155,7 +212,8 @@ class BstvThemePackage {
     if (appearance is! String ||
         !{'dark', 'light', 'system'}.contains(appearance) ||
         accent is! int ||
-        !accents.contains(accent) ||
+        accent < 0xff000000 ||
+        accent > 0xffffffff ||
         order is! List ||
         hidden is! List ||
         order.any((item) => item is! String) ||
@@ -207,7 +265,15 @@ class BstvThemePackage {
       }
     }
     return BstvThemePackage(
+      backgrounds: decoded['backgrounds'] == null
+          ? const BackgroundSet()
+          : BackgroundSet.fromJson(
+              Map<String, dynamic>.from(decoded['backgrounds']),
+            ),
       appearance: appearance,
+      colors: decoded['colors'] == null
+          ? const InterfaceColors()
+          : InterfaceColors.fromJson(decoded['colors'] as Map),
       accentArgb: accent,
       dashboardOrder: List.unmodifiable(typedOrder),
       hiddenWidgets: List.unmodifiable(typedHidden),

@@ -208,7 +208,7 @@ void main() {
       restored.active.theme.layouts[DashboardDevice.desktop]!.widgets.single.x,
       81.125,
     );
-    expect(restored.profiles.first.theme.layouts, isEmpty);
+    expect(restored.profiles.first.theme.encode(), BstvThemePackage.defaults().encode());
     expect(() => restored.remove(restored.defaultId), throwsFormatException);
     final removed = restored.remove(id);
     expect(removed.activeId, removed.defaultId);

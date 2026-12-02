@@ -307,15 +307,16 @@ class UpdateScheduleSettings extends StatelessWidget {
             ],
             const Divider(),
             Text(
-              'Last attempted check: ${m.lastAttempt == null ? 'Not checked yet' : formatDateTime(context, m.lastAttempt!)}',
+              '${m.simulationOnly ? 'Last simulated check' : 'Last attempted check'}: ${m.lastAttempt == null ? 'Not checked yet' : formatDateTime(context, m.lastAttempt!)}',
             ),
-            Text(
-              'Last successful check: '
-              '${last == null ? 'Not checked yet' : formatDateTime(context, last)}',
-            ),
+            if (!m.simulationOnly)
+              Text(
+                'Last successful check: '
+                '${last == null ? 'Not checked yet' : formatDateTime(context, last)}',
+              ),
             const SizedBox(height: 8),
             Text(
-              'Next scheduled check: '
+              '${m.simulationOnly ? 'Example next scheduled check' : 'Next scheduled check'}: '
               '${next == null ? 'Not scheduled' : formatDateTime(context, next)}',
             ),
             const SizedBox(height: 12),
@@ -323,9 +324,10 @@ class UpdateScheduleSettings extends StatelessWidget {
               onPressed: m.restoreRecommendedUpdateSettings,
               child: const Text('Restore Recommended Settings'),
             ),
-            const Text(
-              'Manual update checks remain available. '
-              'Scheduled checks run only while the application is running.',
+            Text(
+              m.simulationOnly
+                  ? 'Schedule settings are a preview only. Manual checks are simulated and no scheduled checks run in Demo Mode.'
+                  : 'Manual update checks remain available. Scheduled checks run only while the application is running.',
             ),
           ],
         );

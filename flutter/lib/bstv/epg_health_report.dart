@@ -86,12 +86,24 @@ String formatSafeEpgHealthReport(
       ..writeln(
         '  Live channels matched to this source: ${entry.matchedChannels}',
       )
-      ..writeln('  Earliest cached start UTC: ${entry.earliestProgrammeUtc?.toUtc().toIso8601String() ?? 'none'}')
-      ..writeln('  Latest cached end UTC: ${entry.latestProgrammeUtc?.toUtc().toIso8601String() ?? 'none'}')
-      ..writeln('  Programme records overlapping selected window: ${entry.programmesInWindow}')
-      ..writeln('  Guide channels with programmes in window: ${entry.guideChannelsInWindow}')
-      ..writeln('  Mapped live channels with any cached programmes: ${entry.matchedChannelsWithCachedProgrammes}')
-      ..writeln('  Mapped live channels with programmes in window: ${entry.matchedChannelsWithWindowProgrammes}');
+      ..writeln(
+        '  Earliest cached start UTC: ${entry.earliestProgrammeUtc?.toUtc().toIso8601String() ?? 'none'}',
+      )
+      ..writeln(
+        '  Latest cached end UTC: ${entry.latestProgrammeUtc?.toUtc().toIso8601String() ?? 'none'}',
+      )
+      ..writeln(
+        '  Programme records overlapping selected window: ${entry.programmesInWindow}',
+      )
+      ..writeln(
+        '  Guide channels with programmes in window: ${entry.guideChannelsInWindow}',
+      )
+      ..writeln(
+        '  Mapped live channels with any cached programmes: ${entry.matchedChannelsWithCachedProgrammes}',
+      )
+      ..writeln(
+        '  Mapped live channels with programmes in window: ${entry.matchedChannelsWithWindowProgrammes}',
+      );
   }
   buffer
     ..writeln()

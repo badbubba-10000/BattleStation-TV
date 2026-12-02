@@ -15,18 +15,8 @@ class LogoTile extends StatelessWidget {
   final double size;
 
   @override
-  Widget build(BuildContext context) => ExcludeSemantics(
-        child: Container(
-          width: size,
-          height: size,
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(size * 0.225),
-            gradient: const LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [Color(0xFF5C8CF0), Color(0xFF7A4FE0)]),
-            boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.28), blurRadius: size * 0.22, offset: Offset(0, size * 0.10))],
-          ),
-          child: Icon(Icons.live_tv_rounded, size: size * 0.5, color: Colors.white),
-        ),
-      );
+  Widget build(BuildContext context) => Image.asset('assets/icon/icon.png',width:size,height:size,fit:BoxFit.contain,excludeFromSemantics:true);
+
 }
 
 /// First run (no sources yet): who we are, what is not included, and how to add a source.

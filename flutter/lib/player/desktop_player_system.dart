@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter/services.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
 
@@ -13,7 +15,14 @@ class DesktopPlayerSystem extends PlayerSystem {
   Future<void> setFullscreen(bool on) async {
     _full = on;
     try {
-      await _window.invokeMethod<void>(on ? 'Utils.EnterNativeFullscreen' : 'Utils.ExitNativeFullscreen');
+      if (Platform.isLinux) {
+        await const MethodChannel('tv.battlestation.bstv/linux')
+            .invokeMethod<void>('setFullscreen', on);
+      } else {
+        await _window.invokeMethod<void>(
+          on ? 'Utils.EnterNativeFullscreen' : 'Utils.ExitNativeFullscreen',
+        );
+      }
     } catch (_) {} // no plugin (a test): nothing to do
   }
 

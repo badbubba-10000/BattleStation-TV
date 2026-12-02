@@ -2,7 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart' show ScrollCacheExtent;
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
-import 'package:iptvmac/ui/theme.dart';
+import 'package:iptvmac/bstv/interface_colors.dart';
+import 'package:iptvmac/ui/tv_density.dart';
 import 'package:iptvmac/app/device.dart';
 
 /// Android TV / Google TV / Fire TV: what the shell adds when [isTelevision] is true. On a phone or tablet none of this is in the tree.
@@ -15,13 +16,14 @@ import 'package:iptvmac/app/device.dart';
 const playerRouteName = 'player';
 
 /// Safe margin around a screen (TVs may crop the edge of the picture).
-const tvMargin = EdgeInsets.symmetric(horizontal: 48, vertical: 27);
+const tvMargin = EdgeInsets.symmetric(horizontal: 24, vertical: 12);
 
 /// A little larger text on a TV, on top of the user's own font size.
-const tvTextScale = 1.2;
+const tvTextScale = 1.0;
 
 /// How far a list builds beyond the screen on a TV: the remote can only move to rows and cells that exist (null = the default).
-ScrollCacheExtent? tvCache(double pixels) => isTelevision ? ScrollCacheExtent.pixels(pixels) : null;
+ScrollCacheExtent? tvCache(double pixels) =>
+    isTelevision ? ScrollCacheExtent.pixels(pixels) : null;
 
 /// Wraps a screen's Scaffold in the safe margin (TV only; the background colour fills the margin).
 class TvFrame extends StatelessWidget {
@@ -29,8 +31,12 @@ class TvFrame extends StatelessWidget {
   final Widget child;
 
   @override
-  Widget build(BuildContext context) =>
-      isTelevision ? ColoredBox(color: Theme.of(context).scaffoldBackgroundColor, child: Padding(padding: tvMargin, child: child)) : child;
+  Widget build(BuildContext context) => isTelevision
+      ? ColoredBox(
+          color: Theme.of(context).scaffoldBackgroundColor,
+          child: Padding(padding: tvMargin, child: child),
+        )
+      : child;
 }
 
 /// Grows slightly while a descendant has focus (TV only). The ring is drawn by [TvShell].
@@ -51,7 +57,11 @@ class _TvScaleState extends State<TvScale> {
       canRequestFocus: false,
       skipTraversal: true,
       onFocusChange: (f) => setState(() => _focused = f),
-      child: AnimatedScale(scale: _focused ? 1.06 : 1, duration: const Duration(milliseconds: 120), child: widget.child),
+      child: AnimatedScale(
+        scale: _focused ? 1.015 : 1,
+        duration: const Duration(milliseconds: 120),
+        child: widget.child,
+      ),
     );
   }
 }
@@ -62,7 +72,9 @@ DateTime? _entryUntil;
 /// first stop of the new content ([TvEntry]) then takes focus, which would otherwise fall back to where it was before (the rail).
 /// Any arrow key cancels it.
 void tvExpectEntry() {
-  if (isTelevision) _entryUntil = DateTime.now().add(const Duration(seconds: 8));
+  if (isTelevision) {
+    _entryUntil = DateTime.now().add(const Duration(seconds: 8));
+  }
 }
 
 bool _takeEntry() {
@@ -103,7 +115,10 @@ class _TvEntryState extends State<TvEntry> {
         if (!mounted) return;
         final f = FocusManager.instance.primaryFocus;
         if (!_takeEntry() && f != null && f is! FocusScopeNode) return;
-        _node.descendants.where((n) => n.canRequestFocus).firstOrNull?.requestFocus();
+        _node.descendants
+            .where((n) => n.canRequestFocus)
+            .firstOrNull
+            ?.requestFocus();
       });
     }
   }
@@ -116,10 +131,15 @@ class _TvEntryState extends State<TvEntry> {
   }
 
   @override
-  Widget build(BuildContext context) => isTelevision ? Focus(focusNode: _node, child: widget.child) : widget.child;
+  Widget build(BuildContext context) => isTelevision
+      ? Focus(focusNode: _node, child: widget.child)
+      : widget.child;
 }
 
-bool _isSelect(LogicalKeyboardKey k) => k == LogicalKeyboardKey.select || k == LogicalKeyboardKey.enter || k == LogicalKeyboardKey.numpadEnter;
+bool _isSelect(LogicalKeyboardKey k) =>
+    k == LogicalKeyboardKey.select ||
+    k == LogicalKeyboardKey.enter ||
+    k == LogicalKeyboardKey.numpadEnter;
 
 /// A text field for the remote: it is read-only (no keyboard) while the cursor merely rests on it; Select starts typing and opens the
 /// keyboard; Done ([builder]'s `done`, for the TextField's onSubmitted), Up or Down (single line) or losing focus ends it. Off TV it
@@ -127,7 +147,13 @@ bool _isSelect(LogicalKeyboardKey k) => k == LogicalKeyboardKey.select || k == L
 class TvEditable extends StatefulWidget {
   const TvEditable({super.key, this.focusNode, required this.builder});
   final FocusNode? focusNode;
-  final Widget Function(BuildContext context, FocusNode node, bool readOnly, VoidCallback done) builder;
+  final Widget Function(
+    BuildContext context,
+    FocusNode node,
+    bool readOnly,
+    VoidCallback done,
+  )
+  builder;
 
   @override
   State<TvEditable> createState() => _TvEditableState();
@@ -166,6 +192,7 @@ class _TvEditableState extends State<TvEditable> with WidgetsBindingObserver {
     if (!_editing) {
       _sawKeyboard = false;
     } else if (View.of(context).viewInsets.bottom > 0) {
+      WidgetsBinding.instance.addPostFrameCallback((_){final ctx=_node.context;if(mounted && ctx!=null && ctx.mounted)Scrollable.ensureVisible(ctx,alignment:.35,duration:const Duration(milliseconds:120));});
       _sawKeyboard = true;
     } else if (_sawKeyboard) {
       _sawKeyboard = false;
@@ -175,7 +202,11 @@ class _TvEditableState extends State<TvEditable> with WidgetsBindingObserver {
 
   void _start() {
     setState(() => _editing = true);
-    WidgetsBinding.instance.addPostFrameCallback((_) => _node.context?.findAncestorStateOfType<EditableTextState>()?.requestKeyboard());
+    WidgetsBinding.instance.addPostFrameCallback(
+      (_) => _node.context
+          ?.findAncestorStateOfType<EditableTextState>()
+          ?.requestKeyboard(),
+    );
   }
 
   void _stop() {
@@ -201,13 +232,19 @@ class _TvEditableState extends State<TvEditable> with WidgetsBindingObserver {
       }
       if (dir == null) return KeyEventResult.ignored;
       // Resting on the field: all four arrows move on (a text field would otherwise keep Left and Right for its cursor).
-      Actions.maybeInvoke(context, DirectionalFocusIntent(dir, ignoreTextFields: false));
+      Actions.maybeInvoke(
+        context,
+        DirectionalFocusIntent(dir, ignoreTextFields: false),
+      );
       return KeyEventResult.handled;
     }
     // Typing: left and right move the cursor; up and down leave the field (a single line has no use for them).
     if (dir == TraversalDirection.up || dir == TraversalDirection.down) {
       _stop();
-      Actions.maybeInvoke(context, DirectionalFocusIntent(dir!, ignoreTextFields: false));
+      Actions.maybeInvoke(
+        context,
+        DirectionalFocusIntent(dir!, ignoreTextFields: false),
+      );
       return KeyEventResult.handled;
     }
     if (k == LogicalKeyboardKey.escape || k == LogicalKeyboardKey.goBack) {
@@ -220,13 +257,22 @@ class _TvEditableState extends State<TvEditable> with WidgetsBindingObserver {
   @override
   Widget build(BuildContext context) {
     if (!isTelevision) return widget.builder(context, _node, false, () {});
-    return Focus(canRequestFocus: false, skipTraversal: true, onKeyEvent: _key, child: widget.builder(context, _node, !_editing, _stop));
+    return Focus(
+      canRequestFocus: false,
+      skipTraversal: true,
+      onKeyEvent: _key,
+      child: widget.builder(context, _node, !_editing, _stop),
+    );
   }
 }
 
 /// Scrolls a long text with the remote's Up and Down (a page that has nothing to focus would not scroll otherwise).
 class TvScrollKeys extends StatelessWidget {
-  const TvScrollKeys({super.key, required this.controller, required this.child});
+  const TvScrollKeys({
+    super.key,
+    required this.controller,
+    required this.child,
+  });
   final ScrollController controller;
   final Widget child;
 
@@ -235,18 +281,28 @@ class TvScrollKeys extends StatelessWidget {
       ? child
       : TvEntry(
           child: Focus(
-          autofocus: true,
-          onKeyEvent: (_, e) {
-            if (e is KeyUpEvent || !controller.hasClients) return KeyEventResult.ignored;
-            final down = e.logicalKey == LogicalKeyboardKey.arrowDown, up = e.logicalKey == LogicalKeyboardKey.arrowUp;
-            if (!down && !up) return KeyEventResult.ignored;
-            final p = controller.position;
-            controller.animateTo((p.pixels + (down ? 1 : -1) * p.viewportDimension * 0.8).clamp(p.minScrollExtent, p.maxScrollExtent),
-                duration: const Duration(milliseconds: 150), curve: Curves.easeOut);
-            return KeyEventResult.handled;
-          },
-          child: child,
-        ));
+            autofocus: true,
+            onKeyEvent: (_, e) {
+              if (e is KeyUpEvent || !controller.hasClients) {
+                return KeyEventResult.ignored;
+              }
+              final down = e.logicalKey == LogicalKeyboardKey.arrowDown,
+                  up = e.logicalKey == LogicalKeyboardKey.arrowUp;
+              if (!down && !up) return KeyEventResult.ignored;
+              final p = controller.position;
+              controller.animateTo(
+                (p.pixels + (down ? 1 : -1) * p.viewportDimension * 0.8).clamp(
+                  p.minScrollExtent,
+                  p.maxScrollExtent,
+                ),
+                duration: const Duration(milliseconds: 150),
+                curve: Curves.easeOut,
+              );
+              return KeyEventResult.handled;
+            },
+            child: child,
+          ),
+        );
 }
 
 /// Around the whole app (MaterialApp.builder, TV only): draws the focus ring over whatever has focus, makes the text a little
@@ -271,7 +327,9 @@ class _TvShellState extends State<TvShell> {
     // the focused widget can also move with no focus change or scroll (a details sheet grows when its plot arrives): measure
     // after every frame the app draws anyway; this asks for no extra frames, a frame is only added when the ring has to move
     WidgetsBinding.instance.addPersistentFrameCallback((_) {
-      if (mounted && _follow == 0) WidgetsBinding.instance.addPostFrameCallback((_) => _measure());
+      if (mounted && _follow == 0) {
+        WidgetsBinding.instance.addPostFrameCallback((_) => _measure());
+      }
     });
   }
 
@@ -279,7 +337,13 @@ class _TvShellState extends State<TvShell> {
 
   bool _key(KeyEvent e) {
     if (_longBack.handle(e)) return true;
-    if (e is KeyDownEvent && {LogicalKeyboardKey.arrowUp, LogicalKeyboardKey.arrowDown, LogicalKeyboardKey.arrowLeft, LogicalKeyboardKey.arrowRight}.contains(e.logicalKey)) {
+    if (e is KeyDownEvent &&
+        {
+          LogicalKeyboardKey.arrowUp,
+          LogicalKeyboardKey.arrowDown,
+          LogicalKeyboardKey.arrowLeft,
+          LogicalKeyboardKey.arrowRight,
+        }.contains(e.logicalKey)) {
       _entryUntil = null; // the person is moving by hand now
     }
     return false;
@@ -293,7 +357,15 @@ class _TvShellState extends State<TvShell> {
   }
 
   void _focusChanged() {
-    _follow = 24;
+    final ctx = FocusManager.instance.primaryFocus?.context;
+    if (ctx != null && ctx.mounted) {
+      Scrollable.ensureVisible(
+        ctx,
+        duration: const Duration(milliseconds: 120),
+        alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
+      );
+    }
+    _follow = 12;
     _measure();
     WidgetsBinding.instance.addPostFrameCallback((_) => _rescue());
   }
@@ -312,13 +384,21 @@ class _TvShellState extends State<TvShell> {
   Rect? _ringRect() {
     final n = FocusManager.instance.primaryFocus;
     final ctx = n?.context;
-    if (n == null || ctx == null || n is FocusScopeNode || !ctx.mounted) return null;
-    if (ctx.widget is EditableText || ctx.findAncestorWidgetOfExactType<EditableText>() != null) return null; // a text field draws its own border
+    if (n == null || ctx == null || n is FocusScopeNode || !ctx.mounted) {
+      return null;
+    }
+    if (ctx.widget is EditableText ||
+        ctx.findAncestorWidgetOfExactType<EditableText>() != null) {
+      return null; // a text field draws its own border
+    }
     if (ModalRoute.of(ctx)?.settings.name == playerRouteName) return null;
     final box = context.findRenderObject();
     if (box is! RenderBox || !box.hasSize || !n.rect.isFinite) return null;
     final r = n.rect;
-    return Rect.fromPoints(box.globalToLocal(r.topLeft), box.globalToLocal(r.bottomRight));
+    return Rect.fromPoints(
+      box.globalToLocal(r.topLeft),
+      box.globalToLocal(r.bottomRight),
+    );
   }
 
   /// Nothing (or only a route's scope) has focus: take the first focusable thing of the top route.
@@ -327,17 +407,27 @@ class _TvShellState extends State<TvShell> {
     final f = FocusManager.instance.primaryFocus;
     if (f != null && f is! FocusScopeNode) return;
     final scope = f ?? FocusManager.instance.rootScope;
-    final first = ReadingOrderTraversalPolicy().findFirstFocus(scope, ignoreCurrentFocus: true);
+    final first = ReadingOrderTraversalPolicy().findFirstFocus(
+      scope,
+      ignoreCurrentFocus: true,
+    );
     if (first != null && first != scope) first.requestFocus();
   }
 
   @override
   Widget build(BuildContext context) {
     final mq = MediaQuery.of(context);
-    final scale = mq.textScaler.scale(14) / 14 * tvTextScale;
-    final dark = Theme.of(context).brightness == Brightness.dark;
-    final ring = dark ? Colors.white : const Color(0xFF0B1426);
-    final edge = dark ? const Color(0xFF0B1426) : Colors.white;
+    final scale =
+        mq.textScaler.scale(14) /
+        14 *
+        tvTextScale *
+        TvDensity.of(context).factor;
+    final density = TvDensity.of(context);
+    final ring = interfaceColor(
+      context,
+      InterfaceColorRole.focus,
+      Theme.of(context).colorScheme.primary,
+    );
     return MediaQuery(
       data: mq.copyWith(textScaler: TextScaler.linear(scale)),
       child: NotificationListener<ScrollNotification>(
@@ -345,20 +435,30 @@ class _TvShellState extends State<TvShell> {
           if (_ring != null) _measure();
           return false;
         },
-        child: Stack(textDirection: TextDirection.ltr, children: [
-          Positioned.fill(child: widget.child),
-          if (_ring != null)
-            Positioned.fromRect(
-              rect: _ring!.inflate(3),
-              child: IgnorePointer(
-                child: DecoratedBox(
-                  key: const Key('tv-focus-ring'),
-                  decoration: BoxDecoration(border: Border.all(color: ring, width: 3), borderRadius: BorderRadius.circular(Brand.radiusCard + 3)),
-                  child: Padding(padding: const EdgeInsets.all(3), child: DecoratedBox(decoration: BoxDecoration(border: Border.all(color: edge, width: 1.5), borderRadius: BorderRadius.circular(Brand.radiusCard)))),
+        child: Stack(
+          textDirection: TextDirection.ltr,
+          children: [
+            Positioned.fill(child: widget.child),
+            if (_ring != null)
+              Positioned.fromRect(
+                rect: _ring!.deflate(density.focusWidth / 2),
+                child: IgnorePointer(
+                  child: DecoratedBox(
+                    key: const Key('tv-focus-ring'),
+                    decoration: BoxDecoration(
+                      border: Border.all(
+                        color: MediaQuery.highContrastOf(context)
+                            ? Theme.of(context).colorScheme.onSurface
+                            : ring,
+                        width: density.focusWidth,
+                      ),
+                      borderRadius: BorderRadius.circular(density.focusRadius),
+                    ),
+                  ),
                 ),
               ),
-            ),
-        ]),
+          ],
+        ),
       ),
     );
   }

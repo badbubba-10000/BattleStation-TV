@@ -14,6 +14,10 @@ import 'package:iptvmac/bstv/theme_package.dart';
 /// titles and imported identifiers are omitted even if somebody put a URL there.
 BstvThemePackage cloudSafeTheme(BstvThemePackage theme) {
   final json = theme.toJson();
+  final colors = json['colors'];
+  if (colors is Map) {
+    colors.remove('paletteNames'); // Free-text labels stay local.
+  }
   final layouts = json['layouts'];
   if (layouts is Map) {
     for (final layout in layouts.values) {
@@ -48,21 +52,39 @@ class CloudSyncException implements Exception {
   String toString() => message;
 }
 
-
 class CloudBackup {
-  const CloudBackup(this.slot, this.name, this.theme, this.createdAt, this.updatedAt, this.revision);
+  const CloudBackup(
+    this.slot,
+    this.name,
+    this.theme,
+    this.createdAt,
+    this.updatedAt,
+    this.revision,
+  );
   final int slot;
   final String name, createdAt, updatedAt, revision;
   final BstvThemePackage theme;
   int get bytes => utf8.encode(theme.encode()).length;
   factory CloudBackup.fromDocument(int slot, Map<String, dynamic> doc) {
     final fields = doc['fields'] as Map;
-    return CloudBackup(slot, (fields['name'] as Map)['stringValue'] as String,
-      BstvThemePackage.decode((fields['theme'] as Map)['stringValue'] as String),
+    return CloudBackup(
+      slot,
+      (fields['name'] as Map)['stringValue'] as String,
+      BstvThemePackage.decode(
+        (fields['theme'] as Map)['stringValue'] as String,
+      ),
       (fields['createdAt'] as Map)['timestampValue'] as String,
-      (fields['updatedAt'] as Map)['timestampValue'] as String, doc['updateTime'] as String);
+      (fields['updatedAt'] as Map)['timestampValue'] as String,
+      doc['updateTime'] as String,
+    );
   }
-  Map<String, dynamic> toJson() => {'slot': slot, 'name': name, 'theme': theme.toJson(), 'createdAt': createdAt, 'updatedAt': updatedAt};
+  Map<String, dynamic> toJson() => {
+    'slot': slot,
+    'name': name,
+    'theme': theme.toJson(),
+    'createdAt': createdAt,
+    'updatedAt': updatedAt,
+  };
 }
 
 class CloudSyncClient {
@@ -342,81 +364,154 @@ class CloudSyncClient {
     }
   }
 
-
   Uri _backupUri(String app, int slot, [Map<String, String>? query]) {
-    if (!const ['battleStationTV', 'getETV'].contains(app) || slot < 1 || slot > 5) {
+    if (!const ['battleStationTV', 'getETV'].contains(app) ||
+        slot < 1 ||
+        slot > 5) {
       throw const CloudSyncException('Invalid backup slot.');
     }
-    return Uri.https('firestore.googleapis.com',
-      '/v1/projects/${CloudSyncConfig.project}/databases/(default)/documents/users/$_uid/settings/$app/backups/slot$slot', query);
+    return Uri.https(
+      'firestore.googleapis.com',
+      '/v1/projects/${CloudSyncConfig.project}/databases/(default)/documents/users/$_uid/settings/$app/backups/slot$slot',
+      query,
+    );
   }
 
   Future<Map<String, dynamic>?> _readDocument(Uri uri) async {
-    final response = await _http.get(uri, headers: {'Authorization': 'Bearer ${await _token()}'}).timeout(const Duration(seconds: 20));
+    final response = await _http
+        .get(uri, headers: {'Authorization': 'Bearer ${await _token()}'})
+        .timeout(const Duration(seconds: 20));
     if (response.statusCode == 404) return null;
-    if (response.statusCode != 200) throw CloudSyncException('Cloud read failed (HTTP ${response.statusCode}).');
+    if (response.statusCode != 200) {
+      throw CloudSyncException(
+        'Cloud read failed (HTTP ${response.statusCode}).',
+      );
+    }
     return Map<String, dynamic>.from(jsonDecode(response.body) as Map);
   }
 
   Future<List<CloudBackup>> listBackups() async {
-    final results = await Future.wait(List.generate(5, (i) async {
-      final doc = await _readDocument(_backupUri(CloudSyncConfig.appId, i + 1));
-      return doc == null ? null : CloudBackup.fromDocument(i + 1, doc);
-    }));
+    final results = await Future.wait(
+      List.generate(5, (i) async {
+        final doc = await _readDocument(
+          _backupUri(CloudSyncConfig.appId, i + 1),
+        );
+        return doc == null ? null : CloudBackup.fromDocument(i + 1, doc);
+      }),
+    );
     return results.whereType<CloudBackup>().toList();
   }
 
   String _backupName(String name) {
     final value = name.trim();
     if (!RegExp(r'^[a-zA-Z0-9 _.-]{1,60}$').hasMatch(value)) {
-      throw const CloudSyncException('Use 1–60 letters, numbers, spaces, dots, dashes or underscores. Never enter credentials.');
+      throw const CloudSyncException(
+        'Use 1–60 letters, numbers, spaces, dots, dashes or underscores. Never enter credentials.',
+      );
     }
     return value;
   }
 
-  Future<void> createBackup(int slot, String name, BstvThemePackage theme) async {
+  Future<void> createBackup(
+    int slot,
+    String name,
+    BstvThemePackage theme,
+  ) async {
     final encoded = cloudSafeTheme(theme).encode();
-    if (utf8.encode(encoded).length > BstvThemePackage.maxBytes) throw const CloudSyncException('Backup is too large.');
+    if (utf8.encode(encoded).length > BstvThemePackage.maxBytes) {
+      throw const CloudSyncException('Backup is too large.');
+    }
     final now = DateTime.now().toUtc().toIso8601String();
-    await _send(_backupUri(CloudSyncConfig.appId, slot, {'currentDocument.exists': 'false'}), {'fields': {
-      'schema': {'integerValue': '1'}, 'name': {'stringValue': _backupName(name)},
-      'theme': {'stringValue': encoded}, 'createdAt': {'timestampValue': now}, 'updatedAt': {'timestampValue': now},
-    }}, method: 'PATCH', token: await _token());
+    await _send(
+      _backupUri(CloudSyncConfig.appId, slot, {
+        'currentDocument.exists': 'false',
+      }),
+      {
+        'fields': {
+          'schema': {'integerValue': '1'},
+          'name': {'stringValue': _backupName(name)},
+          'theme': {'stringValue': encoded},
+          'createdAt': {'timestampValue': now},
+          'updatedAt': {'timestampValue': now},
+        },
+      },
+      method: 'PATCH',
+      token: await _token(),
+    );
   }
 
   Future<void> renameBackup(CloudBackup backup, String name) async {
-    final uri = _backupUri(CloudSyncConfig.appId, backup.slot).replace(queryParameters: {
-      'updateMask.fieldPaths': ['name', 'updatedAt'], 'currentDocument.updateTime': backup.revision,
-    });
-    await _send(uri, {'fields': {'name': {'stringValue': _backupName(name)}, 'updatedAt': {'timestampValue': DateTime.now().toUtc().toIso8601String()}}}, method: 'PATCH', token: await _token());
+    final uri = _backupUri(CloudSyncConfig.appId, backup.slot).replace(
+      queryParameters: {
+        'updateMask.fieldPaths': ['name', 'updatedAt'],
+        'currentDocument.updateTime': backup.revision,
+      },
+    );
+    await _send(
+      uri,
+      {
+        'fields': {
+          'name': {'stringValue': _backupName(name)},
+          'updatedAt': {
+            'timestampValue': DateTime.now().toUtc().toIso8601String(),
+          },
+        },
+      },
+      method: 'PATCH',
+      token: await _token(),
+    );
   }
 
   Future<void> _deleteDocument(Uri uri) async {
-    final response = await _http.delete(uri, headers: {'Authorization': 'Bearer ${await _token()}'}).timeout(const Duration(seconds: 20));
-    if (response.statusCode != 200 && response.statusCode != 404) throw CloudSyncException('Cloud deletion failed (HTTP ${response.statusCode}).');
+    final response = await _http
+        .delete(uri, headers: {'Authorization': 'Bearer ${await _token()}'})
+        .timeout(const Duration(seconds: 20));
+    if (response.statusCode != 200 && response.statusCode != 404) {
+      throw CloudSyncException(
+        'Cloud deletion failed (HTTP ${response.statusCode}).',
+      );
+    }
   }
 
-  Future<void> deleteBackup(CloudBackup backup) => _deleteDocument(_backupUri(CloudSyncConfig.appId, backup.slot, {'currentDocument.updateTime': backup.revision}));
+  Future<void> deleteBackup(CloudBackup backup) => _deleteDocument(
+    _backupUri(CloudSyncConfig.appId, backup.slot, {
+      'currentDocument.updateTime': backup.revision,
+    }),
+  );
 
   Future<void> deleteEditionData(String app) async {
     for (var slot = 1; slot <= 5; slot++) {
       await _deleteDocument(_backupUri(app, slot));
     }
-    await _deleteDocument(Uri.https('firestore.googleapis.com', '/v1/projects/${CloudSyncConfig.project}/databases/(default)/documents/users/$_uid/settings/$app'));
+    await _deleteDocument(
+      Uri.https(
+        'firestore.googleapis.com',
+        '/v1/projects/${CloudSyncConfig.project}/databases/(default)/documents/users/$_uid/settings/$app',
+      ),
+    );
   }
 
   Future<Map<String, dynamic>> refreshAccountInfo() async {
     final result = await _send(_auth('lookup'), {'idToken': await _token()});
     final users = result['users'] as List;
     final user = users.single as Map;
-    return {'email': user['email'], 'emailVerified': user['emailVerified'] == true, 'uid': _uid};
+    return {
+      'email': user['email'],
+      'emailVerified': user['emailVerified'] == true,
+      'uid': _uid,
+    };
   }
 
   Future<String> exportCloudData() async {
     final account = await refreshAccountInfo();
     final live = await loadTheme();
     final backups = await listBackups();
-    return const JsonEncoder.withIndent('  ').convert({'account': account, 'edition': CloudSyncConfig.appId, 'currentTheme': live?.toJson(), 'backups': backups.map((b) => b.toJson()).toList()});
+    return const JsonEncoder.withIndent('  ').convert({
+      'account': account,
+      'edition': CloudSyncConfig.appId,
+      'currentTheme': live?.toJson(),
+      'backups': backups.map((b) => b.toJson()).toList(),
+    });
   }
 
   Future<void> deleteAccount() async {

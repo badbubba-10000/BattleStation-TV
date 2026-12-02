@@ -37,14 +37,27 @@ class UpdateManager extends ChangeNotifier {
     required this.platform,
     required String? installedVersion,
     required this.host,
+    this.simulationOnly = false,
+    this.prepareAppearanceReset,
+    this.cancelAppearanceReset,
     DateTime Function()? clock,
   }) : installed = installedVersion == null
            ? null
            : UpdateVersion.parse(installedVersion),
        clock = clock ?? DateTime.now {
+    if (simulationOnly) {
+      status = 'Not checked in this demonstration.';
+      return;
+    }
     try {
       final key = '$_prefix$platform.${beta ? 'beta' : 'stable'}.json';
-      final cached = storage.getString(key);
+      final cached =
+          storage.getString(key) ??
+          (platform.startsWith('android-')
+              ? storage.getString(
+                  '${_prefix}android.${beta ? 'beta' : 'stable'}.json',
+                )
+              : null);
       if (cached != null) {
         final value = jsonDecode(cached);
         final entries = beta ? (value as List) : [value];
@@ -76,6 +89,10 @@ class UpdateManager extends ChangeNotifier {
   final String platform;
   final UpdateVersion? installed;
   final UpdateInstallHost host;
+  final bool simulationOnly;
+  final Future<void> Function(UpdateVersion from, UpdateVersion target)?
+  prepareAppearanceReset;
+  final Future<void> Function()? cancelAppearanceReset;
   final DateTime Function() clock;
   AppRelease? release;
   File? verifiedFile;
@@ -103,13 +120,18 @@ class UpdateManager extends ChangeNotifier {
   bool get beta => storage.getBool('${_prefix}beta') ?? false;
   int get frequency => (storage.getInt('${_prefix}hours') ?? 6).clamp(1, 24);
   bool get supported =>
-      !storeBuild && (platform == 'windows' || platform == 'android');
+      !simulationOnly &&
+      !storeBuild &&
+      (platform == 'windows' ||
+          platform == 'linux' ||
+          {'android', 'android-mobile', 'android-tv'}.contains(platform));
   bool get newer =>
       release != null &&
       installed != null &&
       release!.version.compareTo(installed!) > 0;
   bool get showNotification =>
-      notificationScheduleAllows &&
+      (phase == UpdatePhase.ready && !_playbackActive ||
+          notificationScheduleAllows) &&
       newer &&
       storage.getString('${_prefix}skip') != release!.version.key &&
       clock().millisecondsSinceEpoch >=
@@ -405,12 +427,21 @@ class UpdateManager extends ChangeNotifier {
       release = null;
       verifiedFile = null;
       phase = UpdatePhase.idle;
-      status = 'Channel changed; check for updates.';
+      status = simulationOnly
+          ? 'Demo channel changed; checks are simulated.'
+          : 'Channel changed; check for updates.';
     }
     _notify();
   }
 
   void start() {
+    // Demo preferences are previews; no automatic checks or timers run.
+    if (!simulationOnly) unawaited(_start());
+  }
+
+  Future<void> _start() async {
+    await restoreVerifiedDownload();
+    if (_closed) return;
     final pending = storage.getString('${_prefix}pending');
     if (pending != null && installed != null) {
       try {
@@ -462,6 +493,15 @@ class UpdateManager extends ChangeNotifier {
     bool startup = false,
     bool scheduledCheck = false,
   }) async {
+    if (_closed) return;
+    if (simulationOnly) {
+      if (!manual || busy) return;
+      await storage.setInt('${_prefix}attempt', clock().millisecondsSinceEpoch);
+      if (_closed) return;
+      status = 'Simulation complete. No GitHub request was made and nothing was downloaded.';
+      _notify();
+      return;
+    }
     if (installed == null || busy || !supported) return;
     final now = clock().millisecondsSinceEpoch;
     if (now < (storage.getInt('${_prefix}retryAfter') ?? 0)) {
@@ -506,8 +546,19 @@ class UpdateManager extends ChangeNotifier {
         cachedJson: storage.getString('$cacheKey.json'),
       );
       if (_closed) return;
+      final previous = release;
       release = result.release;
-      verifiedFile = null;
+      final retain =
+          verifiedFile != null &&
+          previous != null &&
+          release != null &&
+          previous.version.key == release!.version.key &&
+          previous.package.url == release!.package.url &&
+          previous.package.size == release!.package.size &&
+          previous.package.digest == release!.package.digest &&
+          previous.checksum.url == release!.checksum.url &&
+          previous.checksum.digest == release!.checksum.digest;
+      if (!retain) verifiedFile = null;
       if (result.etag != null) {
         await storage.setString('$cacheKey.etag', result.etag!);
       }
@@ -522,16 +573,22 @@ class UpdateManager extends ChangeNotifier {
         '${_prefix}success',
         checkedAt.millisecondsSinceEpoch,
       );
-      phase = newer ? UpdatePhase.available : UpdatePhase.idle;
+      phase = newer
+          ? (retain ? UpdatePhase.ready : UpdatePhase.available)
+          : UpdatePhase.idle;
       status = release == null
           ? 'No published compatible release is available.'
           : newer
-          ? 'Update available.'
+          ? (retain ? 'Verified update ready to install.' : 'Update available.')
           : 'You have the latest compatible version.';
     } catch (e) {
       if (_closed) return;
-      phase = UpdatePhase.failed;
-      status = e is UpdateFailure
+      phase = verifiedFile != null && newer
+          ? UpdatePhase.ready
+          : UpdatePhase.failed;
+      status = verifiedFile != null && newer
+          ? 'Could not refresh releases. Your verified update is still ready to install.'
+          : e is UpdateFailure
           ? e.message
           : 'Unable to check updates. Your application remains usable.';
       if (e is UpdateFailure && e.retryAfter != null) {
@@ -561,11 +618,17 @@ class UpdateManager extends ChangeNotifier {
   }
 
   Future<void> download() async {
-    if (!newer ||
-        phase == UpdatePhase.downloading ||
-        phase == UpdatePhase.handingOff ||
-        !supported) {
+    if (!newer || busy || !supported) {
       return;
+    }
+    if (verifiedFile != null && phase == UpdatePhase.ready) {
+      try {
+        await verifyUnchanged(verifiedFile!);
+        await host.validate(verifiedFile!, release!);
+        return;
+      } catch (_) {
+        await storage.remove('${_prefix}verified');
+      }
     }
     final selected = release!;
     final token = DownloadCancellation();
@@ -591,6 +654,10 @@ class UpdateManager extends ChangeNotifier {
       _verifiedDigest = client.verifiedDigest;
       await verifyUnchanged(file);
       verifiedFile = file;
+      await storage.setString(
+        '${_prefix}verified',
+        jsonEncode({..._downloadIdentity(selected), 'sha256': _verifiedDigest}),
+      );
       phase = UpdatePhase.ready;
       status = 'SHA256 verified. Ready for your installation approval.';
     } catch (e) {
@@ -608,8 +675,11 @@ class UpdateManager extends ChangeNotifier {
     _cancellation?.cancel();
   }
 
-  Future<void> install({required bool approved}) async {
-    if (!approved || !supported || phase == UpdatePhase.handingOff) return;
+  Future<void> install({
+    required bool approved,
+    bool resetAppearance = false,
+  }) async {
+    if (!approved || !supported || !newer || busy) return;
     if (verifiedFile == null) {
       await download();
     }
@@ -624,12 +694,45 @@ class UpdateManager extends ChangeNotifier {
       // Re-download/integrity-check if a local file was altered after verification.
       await verifyUnchanged(file);
       await host.validate(file, selected);
+      if (platform == 'linux') {
+        // Opening a system installer is not installation success. Keep playback,
+        // appearance and user data intact until the user chooses to install.
+        try {
+          await host.install(file, selected, restart: false);
+          status = 'Graphical package installer requested. Close this application before confirming Install there. Authenticate only in the system installer. Installation is not yet verified.';
+        } catch (e) {
+          status =
+              '${e is UpdateFailure ? e.message : 'Graphical package installer unavailable.'} Verified DEB: ${file.path}';
+        }
+        phase = UpdatePhase.ready;
+        _notify();
+        return;
+      }
+
       await storage.setString('${_prefix}pending', selected.version.key);
       await UpdateLifecycle.prepare?.call();
+      await cancelAppearanceReset?.call();
+      if (resetAppearance) {
+        final prepare = prepareAppearanceReset;
+        if (prepare == null || installed == null) {
+          throw const UpdateFailure(
+            'Appearance backup is unavailable. No update was started.',
+          );
+        }
+        await prepare(installed!, selected.version);
+      }
       await host.install(file, selected, restart: restart);
       status = 'System installer opened. Approve installation; choose Open afterwards if required.';
       phase = UpdatePhase.ready;
     } catch (e) {
+      try {
+        await cancelAppearanceReset?.call();
+      } catch (_) {
+        // An old-version startup will invalidate the request.
+      }
+      await storage.remove('${_prefix}pending');
+      await storage.remove('${_prefix}verified');
+      verifiedFile = null;
       phase = UpdatePhase.failed;
       status = e is UpdateFailure ? e.message : 'Installer could not start. Your existing installation is still available.';
     }
@@ -637,6 +740,64 @@ class UpdateManager extends ChangeNotifier {
   }
 
   String? _verifiedDigest;
+
+  Map<String, Object?> _downloadIdentity(AppRelease value) => {
+    'repository': client.identity.repo,
+    'platform': platform.startsWith('android') ? 'android' : platform,
+    'beta': beta,
+    'version': value.version.key,
+    'url': value.package.url.toString(),
+    'size': value.package.size,
+    'digest': value.package.digest,
+    'checksum': value.checksum.url.toString(),
+    'checksumDigest': value.checksum.digest,
+  };
+
+  /// Only the application's own update folder is used. Cached metadata is never
+  /// authority to execute a path: checksum and native identity are checked again.
+  Future<void> restoreVerifiedDownload() async {
+    final saved = storage.getString('${_prefix}verified');
+    if (saved == null) return;
+    try {
+      final selected = release;
+      if (!newer || selected == null || !supported) {
+        throw const FormatException('No newer compatible cached release');
+      }
+      final record = jsonDecode(saved) as Map;
+      final expected = _downloadIdentity(selected);
+      if (expected.entries.any((e) => record[e.key] != e.value)) {
+        throw const FormatException('Cached release changed');
+      }
+      final hash = record['sha256'];
+      if (hash is! String || !RegExp(r'^[a-f0-9]{64}$').hasMatch(hash)) {
+        throw const FormatException('Invalid cached checksum');
+      }
+      final folder = await host.folder();
+      final file = File(
+        '${folder.path}${Platform.pathSeparator}${selected.package.name}',
+      );
+      if (await FileSystemEntity.type(file.path, followLinks: false) !=
+              FileSystemEntityType.file ||
+          await file.length() != selected.package.size ||
+          await file.resolveSymbolicLinks() !=
+              '${await folder.resolveSymbolicLinks()}${Platform.pathSeparator}${selected.package.name}') {
+        throw const FormatException('Cached package unavailable');
+      }
+      _verifiedDigest = hash;
+      await verifyUnchanged(file);
+      await host.validate(file, selected);
+      if (_closed) return;
+      verifiedFile = file;
+      phase = UpdatePhase.ready;
+      status = 'Verified update ready. Restart now or continue using the application.';
+    } catch (_) {
+      verifiedFile = null;
+      _verifiedDigest = null;
+      await storage.remove('${_prefix}verified');
+    }
+    _notify();
+  }
+
   Future<void> verifyUnchanged(File file) async {
     final hash = await updateFileDigest(file);
     if (_verifiedDigest == null || hash != _verifiedDigest) {

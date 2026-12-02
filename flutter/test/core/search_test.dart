@@ -93,6 +93,22 @@ void main() {
     expect(run(db, const SearchRequest(type: ItemType.movie, limit: 10)).length, 10);
   });
 
+  test('unlimited VOD browsing retains every title across playlists', () {
+    final (db, a) = makeDB();
+    final b = addAccount(db, 'second');
+    for (final type in [ItemType.movie, ItemType.series]) {
+      db.write((d) {
+        for (var i = 0; i < 5010; i++) {
+          Item(accountId: a, type: type, name: 'A $i', streamId: '$i').insert(d);
+        }
+        Item(accountId: b, type: type, name: 'B', streamId: '1').insert(d);
+      });
+      expect(run(db, SearchRequest(type: type, limit: -1)).length, 5011);
+      expect(run(db, SearchRequest(accountId: a, type: type, limit: -1)).length, 5010);
+      expect(run(db, SearchRequest(accountId: a, type: type)).length, 5000);
+    }
+  });
+
   test('only the first 8 words are searched', () {
     final (db, a) = makeDB();
     addItem(db, a, 'a1 b2 c3 d4 e5 f6 g7 h8');

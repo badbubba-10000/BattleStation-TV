@@ -1,3 +1,4 @@
+import '../ui/settings_test_navigation.dart';
 // Modified for BattleStation TV, 2026-11-22. See BSTV-NOTICE.md.
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -338,9 +339,19 @@ void main() {
     h.db.write((d) => UserData.saveProgress(d, accountId: h.model.accounts.single.id!, type: ItemType.movie, streamId: '10', position: 100, duration: 1000));
     await tester.tap(find.text('Settings').last);
     await go(tester);
+    await openSettingsTab(tester, 'sources');
     expect(find.text('Home'), findsOneWidget);
 
-    await tester.scrollUntilVisible(find.byKey(const Key('clear-history')), 300, scrollable: find.byType(Scrollable).first);
+    await openSettingsTab(tester, 'recovery');
+    await go(tester);
+    await tester.scrollUntilVisible(
+      find.byKey(const Key('clear-history')),
+      300,
+      scrollable: find.descendant(
+        of: find.byKey(const Key('workspace-panel-recovery')),
+        matching: find.byType(Scrollable),
+      ).first,
+    );
     await tester.ensureVisible(find.byKey(const Key('clear-history')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('clear-history')));
@@ -350,7 +361,10 @@ void main() {
     await go(tester);
     expect(h.db.read((d) => d.select('SELECT * FROM history')), isEmpty);
 
-    await tester.scrollUntilVisible(find.byTooltip('Delete'), -300, scrollable: find.byType(Scrollable).first);
+    await openSettingsTab(tester, 'sources');
+    await go(tester);
+    await tester.ensureVisible(find.byTooltip('Delete'));
+    await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('Delete'));
     await go(tester);
     await tester.tap(find.text('Delete').last);

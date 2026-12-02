@@ -1,0 +1,8 @@
+{
+  "package": "battlestation-tv",
+  "binary": "battlestation-tv",
+  "prefix": "BattleStation-TV",
+  "application_id": "tv.battlestation.bstv",
+  "name": "BattleStation TV",
+  "homepage": "https://github.com/badbubba-10000/BattleStation-TV"
+}

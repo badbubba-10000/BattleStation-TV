@@ -37,6 +37,13 @@ void main() {
       tester,
     ) async {
       final h = await Harness.create(tester, withAccount: true, sync: true);
+      // Exercise the supported classic dashboard explicitly; adaptive phones
+      // use the streaming home, covered by phase2_screens_test.
+      await h.model.applyBstvTheme(
+        h.model.prefs.bstvTheme.withInterface(
+          h.model.prefs.bstvTheme.interface.copyWith(presentation: 'classic', navigation: 'adaptive'),
+        ),
+      );
       tester.view.devicePixelRatio = 1;
       tester.view.physicalSize = size;
       addTearDown(tester.view.reset);
@@ -87,6 +94,13 @@ void main() {
     tester,
   ) async {
     final h = await Harness.create(tester, withAccount: true, sync: true);
+    // Exercise the supported classic dashboard explicitly; adaptive phones
+    // use the streaming home, covered by phase2_screens_test.
+    await h.model.applyBstvTheme(
+      h.model.prefs.bstvTheme.withInterface(
+        h.model.prefs.bstvTheme.interface.copyWith(presentation: 'classic', navigation: 'adaptive'),
+      ),
+    );
     tester.view.devicePixelRatio = 1;
     tester.view.physicalSize = const Size(360, 800);
     tester.platformDispatcher.textScaleFactorTestValue = 2;

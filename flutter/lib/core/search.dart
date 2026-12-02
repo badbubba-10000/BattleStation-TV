@@ -10,6 +10,7 @@ class SearchRequest {
   final String text;
   final ItemType? type;
   final String? categoryId;
+  /// Negative means no SQL row limit (used for full VOD browsing).
   final int limit;
 
   SearchRequest _with({int? accountId, int? limit}) =>
@@ -37,8 +38,8 @@ abstract final class Search {
           row['accountId'] as int
       ];
       if (ids.length > 1) {
-        final share = r.limit ~/ ids.length;
-        return [for (final id in ids) ...run(db, r._with(accountId: id, limit: share < 1 ? 1 : share))];
+        final share = r.limit < 0 ? -1 : r.limit ~/ ids.length;
+        return [for (final id in ids) ...run(db, r._with(accountId: id, limit: share < 0 ? -1 : (share < 1 ? 1 : share)))];
       }
     }
     // Every word is a prefix term; 180 of them take seconds on 100k rows and a running SQL statement cannot be cancelled.

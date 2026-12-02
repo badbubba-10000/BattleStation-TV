@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=BattleStation TV
+Comment=IPTV and entertainment player
+Exec=battlestation-tv
+Icon=tv.battlestation.bstv
+Terminal=false
+Categories=AudioVideo;Player;
+StartupWMClass=tv.battlestation.bstv

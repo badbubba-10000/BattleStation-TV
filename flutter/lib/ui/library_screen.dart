@@ -1,3 +1,7 @@
+import 'package:iptvmac/bstv/identity.dart';
+
+import 'library_workspace.dart';
+
 import 'package:flutter/material.dart';
 import 'package:iptvmac/ui/tv.dart';
 import 'package:iptvmac/app/library_model.dart';
@@ -12,32 +16,90 @@ import 'package:provider/provider.dart';
 
 /// What belongs to you: what you started watching, and your favorites by type.
 class LibraryScreen extends StatelessWidget {
-  const LibraryScreen({super.key});
+  const LibraryScreen({super.key, this.favoritesOnly = false});
+  final bool favoritesOnly;
 
   @override
   Widget build(BuildContext context) {
+    if (!favoritesOnly) return const OrganizedLibraryScreen();
     final m = context.watch<LibraryModel>();
     final l = AppLocalizations.of(context);
     final t = Theme.of(context).textTheme;
-    final shelf = [...m.continueMovies, ...m.continueSeries];
-    final groups = [for (final type in ItemType.values) (type, m.favoriteItems[type] ?? const <Item>[])].where((g) => g.$2.isNotEmpty).toList();
+    final shelf = favoritesOnly
+        ? <Never>[]
+        : [...m.continueMovies, ...m.continueSeries];
+    final groups = [
+      for (final type in ItemType.values.where(
+        (t) => BstvIdentity.name != 'GET ETV' || t != ItemType.live,
+      ))
+        (type, m.favoriteItems[type] ?? const <Item>[]),
+    ].where((g) => g.$2.isNotEmpty).toList();
     final heading = t.titleMedium?.copyWith(fontWeight: FontWeight.w600);
     return Scaffold(
-      appBar: AppBar(title: Text(l.tabLibrary), actions: [if (context.watch<DownloadsModel>().enabled) const _DownloadsAction(), const PlaylistMenu()]),
+      appBar: AppBar(
+        title: Text(favoritesOnly ? l.catFavorites : l.tabLibrary),
+        actions: [
+          if (context.watch<DownloadsModel>().enabled) const _DownloadsAction(),
+          const PlaylistMenu(),
+        ],
+      ),
       body: RefreshIndicator(
         onRefresh: m.sync,
         child: shelf.isEmpty && groups.isEmpty
-            ? EmptyState(icon: Icons.video_library_outlined, title: l.libraryEmpty, hint: l.libraryEmptyHint)
-            : CustomScrollView(physics: const AlwaysScrollableScrollPhysics(), scrollCacheExtent: tvCache(1500), slivers: [
-                const SliverToBoxAdapter(child: SizedBox(height: 12)),
-                if (shelf.isNotEmpty) SliverToBoxAdapter(child: Padding(padding: const EdgeInsets.only(bottom: 20), child: ContinueShelf(entries: shelf, autofocus: true))),
-                if (groups.isNotEmpty) SliverToBoxAdapter(child: Padding(padding: const EdgeInsets.fromLTRB(16, 0, 16, 4), child: Text(l.catFavorites, style: heading))),
-                for (final (g, (type, items)) in groups.indexed) ...[
-                  SliverToBoxAdapter(child: Padding(padding: const EdgeInsets.fromLTRB(16, 8, 16, 8), child: Text(sectionTitle(l, type), style: t.titleSmall?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant)))),
-                  if (type == ItemType.live) ChannelListSliver(items: items, autofocus: g == 0 && shelf.isEmpty) else PosterGridSliver(items: items, autofocus: g == 0 && shelf.isEmpty),
+            ? EmptyState(
+                icon: Icons.video_library_outlined,
+                title: favoritesOnly ? 'No favorites yet' : l.libraryEmpty,
+                hint: favoritesOnly
+                    ? 'Use the star on a title to save it here.'
+                    : l.libraryEmptyHint,
+              )
+            : CustomScrollView(
+                physics: const AlwaysScrollableScrollPhysics(),
+                scrollCacheExtent: tvCache(1500),
+                slivers: [
+                  const SliverToBoxAdapter(child: SizedBox(height: 12)),
+                  if (shelf.isNotEmpty)
+                    SliverToBoxAdapter(
+                      child: Padding(
+                        padding: const EdgeInsets.only(bottom: 20),
+                        child: ContinueShelf(entries: shelf, autofocus: true),
+                      ),
+                    ),
+                  if (groups.isNotEmpty)
+                    SliverToBoxAdapter(
+                      child: Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 0, 16, 4),
+                        child: Text(l.catFavorites, style: heading),
+                      ),
+                    ),
+                  for (final (g, (type, items)) in groups.indexed) ...[
+                    SliverToBoxAdapter(
+                      child: Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+                        child: Text(
+                          sectionTitle(l, type),
+                          style: t.titleSmall?.copyWith(
+                            color: Theme.of(context)
+                                .colorScheme
+                                .onSurfaceVariant,
+                          ),
+                        ),
+                      ),
+                    ),
+                    if (type == ItemType.live)
+                      ChannelListSliver(
+                        items: items,
+                        autofocus: g == 0 && shelf.isEmpty,
+                      )
+                    else
+                      PosterGridSliver(
+                        items: items,
+                        autofocus: g == 0 && shelf.isEmpty,
+                      ),
+                  ],
+                  const SliverToBoxAdapter(child: SizedBox(height: 24)),
                 ],
-                const SliverToBoxAdapter(child: SizedBox(height: 24)),
-              ]),
+              ),
       ),
     );
   }
@@ -53,8 +115,14 @@ class _DownloadsAction extends StatelessWidget {
     return IconButton(
       key: const Key('downloads-action'),
       tooltip: AppLocalizations.of(context).downloadsTitle,
-      icon: Badge(isLabelVisible: running > 0, label: Text('$running'), child: const Icon(Icons.arrow_circle_down_outlined)),
-      onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const DownloadsScreen())),
+      icon: Badge(
+        isLabelVisible: running > 0,
+        label: Text('$running'),
+        child: const Icon(Icons.arrow_circle_down_outlined),
+      ),
+      onPressed: () => Navigator.of(
+        context,
+      ).push(MaterialPageRoute<void>(builder: (_) => const DownloadsScreen())),
     );
   }
 }

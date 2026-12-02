@@ -19,10 +19,41 @@ class StreamRecorder {
     http.Client? client,
     required this.checkSpace,
     this.minimumFreeBytes = 512 * 1024 * 1024,
+    this.maxFileBytes,
   }) : client = client ?? http.Client();
   final http.Client client;
   final Future<int> Function(String directory) checkSpace;
   final int minimumFreeBytes;
+  int? maxFileBytes;
+
+  void _checkFileLimit(int incoming) {
+    final limit = maxFileBytes;
+    if (limit != null && bytes + incoming > limit) {
+      throw const RecordingFailure(
+        'Recording reached the destination filesystem file-size limit. Partial file retained.',
+      );
+    }
+  }
+
+  /// Checks the initial TS packet boundaries without changing the partial file.
+  static Future<int> recoverableBytes(File file) async {
+    if (await FileSystemEntity.type(file.path, followLinks: false) !=
+        FileSystemEntityType.file) {
+      throw const RecordingFailure('Partial recording is missing or not a regular file');
+    }
+    final input = await file.open();
+    try {
+      final prefix = await input.read(188 * 3);
+      final length = await input.length();
+      if (prefix.length < 188 * 3 || prefix[0] != 0x47 ||
+          prefix[188] != 0x47 || prefix[376] != 0x47) {
+        throw const RecordingFailure('Partial file is too short or is not MPEG-TS');
+      }
+      return length;
+    } finally {
+      await input.close();
+    }
+  }
   bool cancelled = false;
   bool finishedPlaylist = false;
   int bytes = 0;
@@ -138,9 +169,15 @@ class StreamRecorder {
         );
       }
     } finally {
-      await sink?.flush();
-      await sink?.close();
-      client.close();
+      try {
+        await sink?.flush();
+      } finally {
+        try {
+          await sink?.close();
+        } finally {
+          client.close();
+        }
+      }
     }
   }
 
@@ -165,10 +202,12 @@ class StreamRecorder {
           );
         }
         valid = true;
+        _checkFileLimit(prefix.length);
         sink.add(List<int>.of(prefix));
         bytes += prefix.length;
         prefix.clear();
       } else {
+        _checkFileLimit(chunk.length);
         sink.add(chunk);
         bytes += chunk.length;
       }

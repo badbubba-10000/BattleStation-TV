@@ -1,7 +1,11 @@
+import 'package:iptvmac/ui/settings_edit_session.dart';
 import 'package:iptvmac/bstv/guided_tour.dart';
+
 // Modified for BattleStation TV, 2026-11-22. See BSTV-NOTICE.md.
 import 'dart:async';
+
 import 'package:iptvmac/bstv/shell.dart';
+import 'package:iptvmac/ui/streaming_hub.dart';
 
 import 'package:flutter/material.dart';
 import 'package:iptvmac/app/device.dart';
@@ -32,23 +36,64 @@ class _RootScreenState extends State<RootScreen> {
   int _tourIndex = 0;
   bool _tourChecked = false;
   late final List<TourStep> _tourSteps = [
-    TourStep(title: 'Live TV', description: 'Browse the channels supplied by your IPTV provider. Press a channel to watch when it is available.', target: TourAnchors.tvNav[0], page: 0),
-    TourStep(title: 'Movies', description: 'Browse your provider movie collection, including poster artwork and available details.', target: TourAnchors.tvNav[1], page: 1),
-    TourStep(title: 'Series', description: 'Explore your provider TV series and available seasons and episodes.', target: TourAnchors.tvNav[2], page: 2),
-    TourStep(title: 'Your Library', description: 'Find favorites, saved items, and watch progress where supported.', target: TourAnchors.tvNav[3], page: 3),
-    TourStep(title: 'Settings', description: 'Manage your IPTV provider and player behavior. Help & Tutorials lets you restart this tour any time.', target: TourAnchors.tvNav[4], page: 4),
-    const TourStep(title: 'Customize your player', description: 'On desktop, the Customization Studio offers Interface Presets, Appearance, Accent Color, Dashboard Widgets and Share & Restore. Available options depend on device layout.'),
+    TourStep(
+      title: 'Live TV',
+      description: 'Browse the channels supplied by your IPTV provider. Press a channel to watch when it is available.',
+      target: TourAnchors.tvNav[0],
+      page: 0,
+    ),
+    TourStep(
+      title: 'Movies',
+      description: 'Browse your provider movie collection, including poster artwork and available details.',
+      target: TourAnchors.tvNav[1],
+      page: 1,
+    ),
+    TourStep(
+      title: 'Series',
+      description:
+          'Explore your provider TV series and available seasons and episodes.',
+      target: TourAnchors.tvNav[2],
+      page: 2,
+    ),
+    TourStep(
+      title: 'Your Library',
+      description:
+          'Find favorites, saved items, and watch progress where supported.',
+      target: TourAnchors.tvNav[3],
+      page: 3,
+    ),
+    TourStep(
+      title: 'Settings',
+      description: 'Manage your IPTV provider and player behavior. Help & Tutorials lets you restart this tour any time.',
+      target: TourAnchors.tvNav[4],
+      page: 4,
+    ),
+    const TourStep(
+      title: 'Customize your player',
+      description: 'On desktop, the Customization Studio offers Interface Presets, Appearance, Accent Color, Dashboard Widgets and Share & Restore. Available options depend on device layout.',
+    ),
   ];
   Future<void> _maybeOfferTour() async {
     if (!await TourService.shouldOffer('main') || !mounted) return;
-    final start = await showDialog<bool>(context: context, builder: (d) => AlertDialog(
-      title: const Text('Welcome! Take a quick tour?'),
-      content: const Text('Learn about Live TV, Movies, Series and Settings. Skip at any time; nothing will be changed in your IPTV account.'),
-      actions: [
-        TextButton(onPressed: () => Navigator.pop(d, false), child: const Text('Skip Tutorial')),
-        FilledButton(onPressed: () => Navigator.pop(d, true), child: const Text('Start Tour')),
-      ],
-    ));
+    final start = await showDialog<bool>(
+      context: context,
+      builder: (d) => AlertDialog(
+        title: const Text('Welcome! Take a quick tour?'),
+        content: const Text(
+          'Learn about Live TV, Movies, Series and Settings. Skip at any time; nothing will be changed in your IPTV account.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(d, false),
+            child: const Text('Skip Tutorial'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(d, true),
+            child: const Text('Start Tour'),
+          ),
+        ],
+      ),
+    );
     if (!mounted) return;
     if (start == true) {
       _moveTour(0);
@@ -56,16 +101,25 @@ class _RootScreenState extends State<RootScreen> {
       await TourService.remember('main');
     }
   }
+
   void _replayTour() {
     if (!mounted || !context.read<LibraryModel>().accounts.isNotEmpty) return;
     _moveTour(0);
   }
+
   void _moveTour(int step) {
-    if (step >= _tourSteps.length) { _endTour(); return; }
+    if (step >= _tourSteps.length) {
+      _endTour();
+      return;
+    }
     final page = _tourSteps[step].page;
     if (page != null) _select(page);
-    setState(() { _tourActive = true; _tourIndex = step; });
+    setState(() {
+      _tourActive = true;
+      _tourIndex = step;
+    });
   }
+
   Future<void> _endTour() async {
     if (!mounted) return;
     setState(() => _tourActive = false);
@@ -74,8 +128,12 @@ class _RootScreenState extends State<RootScreen> {
 
   var _asking = false;
   late final LibraryModel _model = context.read<LibraryModel>();
-  final _railGroup = FocusNode(canRequestFocus: false, skipTraversal: true); // the rail's focusable parts hang under this one (TV)
-  FocusNode? _lastInContent; // where the remote left the section to go to the rail (TV)
+  final _railGroup = FocusNode(
+    canRequestFocus: false,
+    skipTraversal: true,
+  ); // the rail's focusable parts hang under this one (TV)
+  FocusNode?
+  _lastInContent; // where the remote left the section to go to the rail (TV)
 
   @override
   void initState() {
@@ -96,7 +154,15 @@ class _RootScreenState extends State<RootScreen> {
     super.dispose();
   }
 
-  void _select(int i) {
+  final settingsEdits = SettingsEditSession();
+  void _select(int i) async {
+    if (_index == 4 &&
+        i != 4 &&
+        settingsEdits.hasGuard &&
+        !await settingsEdits.canLeave()) {
+      return;
+    }
+    if (!mounted) return;
     if (i == _index) return;
     setState(() => _index = i);
     if (i < 3) _model.setTab(ItemType.values[i]);
@@ -107,7 +173,10 @@ class _RootScreenState extends State<RootScreen> {
     final a = _model.passwordPrompt;
     if (a == null || _asking || !mounted) return;
     _asking = true;
-    showDialog<void>(context: context, builder: (_) => _PasswordDialog(account: a)).whenComplete(() {
+    showDialog<void>(
+      context: context,
+      builder: (_) => _PasswordDialog(account: a),
+    ).whenComplete(() {
       _asking = false;
       if (_model.passwordPrompt != null) _model.dismissPasswordPrompt();
     });
@@ -122,7 +191,13 @@ class _RootScreenState extends State<RootScreen> {
       builder: (c) => AlertDialog(
         title: Text(l.dbRecoveredTitle),
         content: Text(l.dbRecoveredBody(path)),
-        actions: [TextButton(autofocus: isTelevision, onPressed: () => Navigator.pop(c), child: Text(l.playerClose))],
+        actions: [
+          TextButton(
+            autofocus: isTelevision,
+            onPressed: () => Navigator.pop(c),
+            child: Text(l.playerClose),
+          ),
+        ],
       ),
     );
   }
@@ -130,86 +205,164 @@ class _RootScreenState extends State<RootScreen> {
   @override
   Widget build(BuildContext context) {
     final accountsPresent = context.watch<LibraryModel>().accounts.isNotEmpty;
-    final usesMainDashboard = widget.dashboard && !isTelevision;
+    final layout = context
+        .watch<LibraryModel>()
+        .prefs
+        .bstvTheme
+        .interface
+        .presentation;
+    final usesMainDashboard =
+        widget.dashboard &&
+        (layout == 'streaming' ||
+            (isTelevision && layout != 'classic') ||
+            !isTelevision);
     if (accountsPresent && !usesMainDashboard && !_tourChecked) {
       _tourChecked = true;
-      WidgetsBinding.instance.addPostFrameCallback((_) { if (mounted) _maybeOfferTour(); });
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _maybeOfferTour();
+      });
     }
     return PopScope(
       canPop: _index == 0 && !_tourActive,
       onPopInvokedWithResult: (didPop, _) {
+        if (!didPop && _index == 4 && settingsEdits.panelCanPop) return;
         if (!didPop) {
-          if (_tourActive) { _endTour(); } else { _select(0); }
+          if (_tourActive) {
+            _endTour();
+          } else {
+            _select(0);
+          }
         }
       },
-      child: Stack(children: [
-        _content(context),
-        if (_tourActive && !usesMainDashboard)
-          Positioned.fill(child: GuidedTourOverlay(
-            key: ValueKey('tv-tour-$_tourIndex'), brand: 'BattleStation TV',
-            steps: _tourSteps, index: _tourIndex,
-            onNext: () => _moveTour(_tourIndex + 1),
-            onBack: () => _moveTour(_tourIndex - 1),
-            onSkip: _endTour,
-          )),
-      ]),
+      child: Stack(
+        children: [
+          _content(context),
+          if (_tourActive && !usesMainDashboard)
+            Positioned.fill(
+              child: GuidedTourOverlay(
+                key: ValueKey('tv-tour-$_tourIndex'),
+                brand: 'BattleStation TV',
+                steps: _tourSteps,
+                index: _tourIndex,
+                onNext: () => _moveTour(_tourIndex + 1),
+                onBack: () => _moveTour(_tourIndex - 1),
+                onSkip: _endTour,
+              ),
+            ),
+        ],
+      ),
     );
   }
 
   Widget _content(BuildContext context) {
-    final hasAccounts = context.select<LibraryModel, bool>((m) => m.accounts.isNotEmpty);
+    final hasAccounts = context.select<LibraryModel, bool>(
+      (m) => m.accounts.isNotEmpty,
+    );
     if (!hasAccounts) return const OnboardingScreen();
+    if (widget.dashboard &&
+        context.watch<LibraryModel>().prefs.useStreamingLayout(
+          MediaQuery.sizeOf(context).shortestSide,
+        )) {
+      return const StreamingHubShell();
+    }
     if (widget.dashboard && !isTelevision) return const BstvShell();
     final l = AppLocalizations.of(context);
     final size = MediaQuery.sizeOf(context);
-    final rail = isTelevision || size.width >= 600 || size.height < 480; // a TV: always the rail, the remote moves along it
-    final tight = isTelevision && size.height - MediaQuery.viewInsetsOf(context).bottom < 700; // the TV keyboard is up: shorter rail entries
-    final running = context.select<DownloadsModel, int>((d) => d.activeCount); // a count on the Library tab, where Downloads is
-    Widget library(IconData i) => Badge(isLabelVisible: running > 0, label: Text('$running'), child: Icon(i));
+    final rail =
+        isTelevision ||
+        size.width >= 600 ||
+        size.height < 480; // a TV: always the rail, the remote moves along it
+    final running = context.select<DownloadsModel, int>(
+      (d) => d.activeCount,
+    ); // a count on the Library tab, where Downloads is
+    Widget library(IconData i) => Badge(
+      isLabelVisible: running > 0,
+      label: Text('$running'),
+      child: Icon(i),
+    );
     final dests = [
-      (const Icon(Icons.live_tv_outlined), const Icon(Icons.live_tv), l.tabLive),
+      (
+        const Icon(Icons.live_tv_outlined),
+        const Icon(Icons.live_tv),
+        l.tabLive,
+      ),
       (const Icon(Icons.movie_outlined), const Icon(Icons.movie), l.tabMovies),
-      (const Icon(Icons.video_library_outlined), const Icon(Icons.video_library), l.tabSeries),
-      (library(Icons.bookmarks_outlined), library(Icons.bookmarks), l.tabLibrary),
-      (const Icon(Icons.settings_outlined), const Icon(Icons.settings), l.settingsTitle),
+      (
+        const Icon(Icons.video_library_outlined),
+        const Icon(Icons.video_library),
+        l.tabSeries,
+      ),
+      (
+        library(Icons.bookmarks_outlined),
+        library(Icons.bookmarks),
+        l.tabLibrary,
+      ),
+      (
+        const Icon(Icons.settings_outlined),
+        const Icon(Icons.settings),
+        l.settingsTitle,
+      ),
     ];
     final body = switch (_index) {
       0 => const BrowseScreen(key: ValueKey(0), type: ItemType.live),
       1 => const BrowseScreen(key: ValueKey(1), type: ItemType.movie),
       2 => const BrowseScreen(key: ValueKey(2), type: ItemType.series),
       3 => const LibraryScreen(),
-      _ => const SettingsScreen(),
+      _ => SettingsScreen(editSession: settingsEdits),
     };
     if (rail) {
       final scaffold = Scaffold(
-        body: Row(children: [
-          ColoredBox(
-            color: Theme.of(context).colorScheme.surfaceContainerLow,
-            child: SafeArea(
-              child: Focus(
-                focusNode: _railGroup,
-                child: NavigationRail(
-                  selectedIndex: _index,
-                  onDestinationSelected: _select,
-                  labelType: tight ? NavigationRailLabelType.selected : NavigationRailLabelType.all,
-                  backgroundColor: Colors.transparent,
-                  destinations: [for (final (i, d) in dests.indexed) NavigationRailDestination(icon: KeyedSubtree(key: TourAnchors.tvNav[i], child: d.$1), label: Text(d.$3))],
+        body: Row(
+          children: [
+            ColoredBox(
+              color: Theme.of(context).colorScheme.surfaceContainerLow,
+              child: SafeArea(
+                child: Focus(
+                  focusNode: _railGroup,
+                  child: NavigationRail(
+                    scrollable: true,
+                    selectedIndex: _index,
+                    onDestinationSelected: _select,
+                    labelType: NavigationRailLabelType.all,
+                    backgroundColor: Colors.transparent,
+                    destinations: [
+                      for (final (i, d) in dests.indexed)
+                        NavigationRailDestination(
+                          icon: KeyedSubtree(
+                            key: TourAnchors.tvNav[i],
+                            child: d.$1,
+                          ),
+                          label: Text(d.$3),
+                        ),
+                    ],
+                  ),
                 ),
               ),
             ),
-          ),
-          Expanded(child: body),
-        ]),
+            Expanded(child: body),
+          ],
+        ),
       );
       if (!isTelevision) return scaffold;
-      return TvFrame(child: Actions(actions: {DirectionalFocusIntent: _RailAction(this)}, child: scaffold));
+      return TvFrame(
+        child: Actions(
+          actions: {DirectionalFocusIntent: _RailAction(this)},
+          child: scaffold,
+        ),
+      );
     }
     return Scaffold(
       body: body,
       bottomNavigationBar: NavigationBar(
         selectedIndex: _index,
         onDestinationSelected: _select,
-        destinations: [for (final (i, d) in dests.indexed) NavigationDestination(icon: KeyedSubtree(key: TourAnchors.tvNav[i], child: d.$1), label: d.$3)],
+        destinations: [
+          for (final (i, d) in dests.indexed)
+            NavigationDestination(
+              icon: KeyedSubtree(key: TourAnchors.tvNav[i], child: d.$1),
+              label: d.$3,
+            ),
+        ],
       ),
     );
   }
@@ -222,13 +375,17 @@ class _RailAction extends Action<DirectionalFocusIntent> {
   final _RootScreenState state;
 
   @override
-  bool isEnabled(DirectionalFocusIntent intent) => !intent.ignoreTextFields || FocusManager.instance.primaryFocus?.context?.widget is! EditableText;
+  bool isEnabled(DirectionalFocusIntent intent) =>
+      !intent.ignoreTextFields ||
+      FocusManager.instance.primaryFocus?.context?.widget is! EditableText;
 
   @override
   Object? invoke(DirectionalFocusIntent intent) {
     final from = FocusManager.instance.primaryFocus;
     if (from == null) return null;
-    final rail = state._railGroup.descendants.where((n) => n.canRequestFocus).toList();
+    final rail = state._railGroup.descendants
+        .where((n) => n.canRequestFocus)
+        .toList();
     final wasInRail = rail.contains(from);
     from.focusInDirection(intent.direction);
     scheduleMicrotask(() {
@@ -238,14 +395,25 @@ class _RailAction extends Action<DirectionalFocusIntent> {
       final inRail = rail.contains(to);
       if (!wasInRail && inRail) {
         state._lastInContent = from;
-        if (rail.length == 5) rail[state._index].requestFocus(); // one focusable per entry
+        if (rail.length == 5) {
+          rail[state._index].requestFocus(); // one focusable per entry
+        }
       } else if (wasInRail && !inRail) {
-        final vertical = intent.direction == TraversalDirection.up || intent.direction == TraversalDirection.down;
+        final vertical =
+            intent.direction == TraversalDirection.up ||
+            intent.direction == TraversalDirection.down;
         final last = state._lastInContent;
-        final lastOk = last != null && last.context?.mounted == true && last.canRequestFocus;
+        final lastOk =
+            last != null &&
+            last.context?.mounted == true &&
+            last.canRequestFocus;
         // the ends of the rail are ends (Down from Settings stays on Settings); into the section: where it was left, else its first stop
         final back = vertical ? from : (lastOk ? last : tvFirstStop());
-        if (back != null && back.context?.mounted == true && back.canRequestFocus) back.requestFocus();
+        if (back != null &&
+            back.context?.mounted == true &&
+            back.canRequestFocus) {
+          back.requestFocus();
+        }
       }
     });
     return null;
@@ -274,11 +442,14 @@ class _PasswordDialogState extends State<_PasswordDialog> {
     final m = context.read<LibraryModel>();
     return AlertDialog(
       title: Text(l.passwordTitle),
-      content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Text(Missing.passwordBody(widget.account.name)),
-        const SizedBox(height: 12),
-        TvEditable(
-          builder: (_, node, readOnly, done) => TextField(
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(Missing.passwordBody(widget.account.name)),
+          const SizedBox(height: 12),
+          TvEditable(
+            builder: (_, node, readOnly, done) => TextField(
               key: const Key('password-field'),
               controller: _c,
               focusNode: node,
@@ -287,11 +458,16 @@ class _PasswordDialogState extends State<_PasswordDialog> {
               autofocus: true,
               decoration: InputDecoration(labelText: l.fieldPassword),
               onChanged: (_) => setState(() {}),
-              onSubmitted: (_) => done()),
-        ),
-      ]),
+              onSubmitted: (_) => done(),
+            ),
+          ),
+        ],
+      ),
       actions: [
-        TextButton(onPressed: () => Navigator.pop(context), child: Text(l.playerClose)),
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: Text(l.playerClose),
+        ),
         TextButton(
           onPressed: () {
             Navigator.pop(context);

@@ -1,3 +1,4 @@
+import 'package:iptvmac/ui/page_notice.dart';
 // BattleStation TV, 2026. GPLv3; see BSTV-NOTICE.md.
 import 'dart:async';
 
@@ -374,7 +375,7 @@ class _LiveGuideWorkspaceState extends State<LiveGuideWorkspace> {
     try {
       final dvr = context.read<CoreServices>().dvr;
       dvr.schedule(dvr.forProgramme(item, p));
-      ScaffoldMessenger.of(context).showSnackBar(
+      ScaffoldMessenger.of(context).showPageNotice(
         const SnackBar(
           content: Text(
             'Recording scheduled. Keep BSTV running and the device awake.',
@@ -382,7 +383,7 @@ class _LiveGuideWorkspaceState extends State<LiveGuideWorkspace> {
         ),
       );
     } catch (_) {
-      ScaffoldMessenger.of(context).showSnackBar(
+      ScaffoldMessenger.of(context).showPageNotice(
         const SnackBar(
           content: Text(
             'Recording could not be scheduled. Check the provider connection limit and DVR settings.',
@@ -539,7 +540,7 @@ class _LiveGuideWorkspaceState extends State<LiveGuideWorkspace> {
                                     onPressed: () {
                                       core.store.addReminder(programme);
                                       ScaffoldMessenger.of(context)
-                                          .showSnackBar(
+                                          .showPageNotice(
                                             const SnackBar(
                                               content: Text(
                                                 'In-app reminder saved',

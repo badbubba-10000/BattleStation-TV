@@ -1,6 +1,9 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:iptvmac/core/linux_debian.dart';
+import 'package:url_launcher/url_launcher.dart';
+
 import 'package:path_provider/path_provider.dart';
 import 'package:iptvmac/core/release_update.dart';
 import 'package:iptvmac/bstv/identity.dart';
@@ -16,10 +19,13 @@ class NativeUpdateHost extends UpdateInstallHost {
 param([Parameter(Mandatory=$true)][string]$Candidate,[Parameter(Mandatory=$true)][string]$Product,[Parameter(Mandatory=$true)][string]$Version)
 $ErrorActionPreference='Stop'
 $v=(Get-Item -LiteralPath $Candidate).VersionInfo
-if($v.ProductName -ne $Product -or $v.FileVersion.Replace('+','.') -ne $Version){throw 'Wrong application or version in update installer'}
+$actualProduct = ([string]$v.ProductName).Trim()
+$actualVersion = '{0}.{1}.{2}.{3}' -f $v.FileMajorPart,$v.FileMinorPart,$v.FileBuildPart,$v.FilePrivatePart
+if($actualProduct -cne $Product){throw 'Wrong application identity in update installer'}
+if($actualVersion -ne $Version){throw 'Wrong numeric version in update installer'}
 $s=Get-AuthenticodeSignature -LiteralPath $Candidate
 if($s.Status -notin @('Valid','NotSigned')){throw 'Windows installer signature is invalid'}
-@{product=$v.ProductName;version=$v.FileVersion;signature=$s.Status.ToString()}|ConvertTo-Json -Compress
+@{product=$actualProduct;version=$actualVersion;signature=$s.Status.ToString()}|ConvertTo-Json -Compress
 ''';
   @override
   Future<Directory> folder() async => Platform.isAndroid
@@ -27,6 +33,10 @@ if($s.Status -notin @('Valid','NotSigned')){throw 'Windows installer signature i
       : Directory('${(await getApplicationSupportDirectory()).path}/Updates');
   @override
   Future<void> validate(File file, AppRelease release) async {
+    if (Platform.isLinux) {
+      await LinuxDebian.validate(file, identity, release.version);
+      return;
+    }
     if (Platform.isAndroid) {
       if (!await apkInstaller.validate(
         file.path,
@@ -85,6 +95,13 @@ if($s.Status -notin @('Valid','NotSigned')){throw 'Windows installer signature i
     AppRelease release, {
     required bool restart,
   }) async {
+    if (Platform.isLinux) {
+      await LinuxDebian.handoff(
+        file,
+        open: (uri) => launchUrl(uri, mode: LaunchMode.externalApplication),
+      );
+      return;
+    }
     if (Platform.isAndroid) {
       if (!apkInstaller.supported) {
         throw const UpdateFailure(
@@ -109,6 +126,11 @@ if($s.Status -notin @('Valid','NotSigned')){throw 'Windows installer signature i
       }
       return;
     }
+    if (!Platform.isWindows) {
+      throw const UpdateFailure(
+        'Automatic installation is unavailable. Keep the existing application and use the verified platform package manually.',
+      );
+    }
     final id = identity.packageId == UpdateIdentity.bstv.packageId
         ? '{651D20D2-2686-4DA8-9F4F-51E7D1AF408A}'
         : '{1BA53108-0F29-4309-975C-93B174598CA9}';
@@ -128,13 +150,13 @@ if($s.Status -notin @('Valid','NotSigned')){throw 'Windows installer signature i
     }
     final target = Directory(match[1]!.trim()).absolute.path
         .replaceAll('/', r'\')
-        .replaceAll(RegExp(r'\+$'), '')
+        .replaceAll(RegExp(r'\\+$'), '')
         .toLowerCase();
     final running = File(Platform.resolvedExecutable);
     if (running.uri.pathSegments.last != identity.executable ||
         running.parent.absolute.path
                 .replaceAll('/', r'\')
-                .replaceAll(RegExp(r'\+$'), '')
+                .replaceAll(RegExp(r'\\+$'), '')
                 .toLowerCase() !=
             target) {
       throw const UpdateFailure(
@@ -146,6 +168,7 @@ if($s.Status -notin @('Valid','NotSigned')){throw 'Windows installer signature i
       '/DIR=${running.parent.path}',
       '/RESTARTAPP=${restart ? '1' : '0'}',
       '/NORESTART',
+      '/PROMPTOPEN=1',
     ], mode: ProcessStartMode.detached);
     // The installer is running, not yet successful. It waits for this process to
     // release its files; successful completion is observed on the next launch.

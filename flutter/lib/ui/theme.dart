@@ -1,3 +1,4 @@
+import 'package:iptvmac/bstv/toggle_theme.dart';
 // Modified for BattleStation TV, 2026-11-22. See BSTV-NOTICE.md.
 import 'package:flutter/material.dart';
 import 'package:iptvmac/bstv/tokens.dart';
@@ -48,7 +49,7 @@ abstract final class Brand {
       outlineVariant: hairline,
     );
     final buttonShape = WidgetStatePropertyAll<OutlinedBorder>(small);
-    return ThemeData(
+    return applyToggleTheme(ThemeData(
       useMaterial3: true,
       colorScheme: scheme,
       scaffoldBackgroundColor: canvas,
@@ -89,7 +90,11 @@ abstract final class Brand {
       cardTheme: CardThemeData(color: surface, elevation: 0, margin: EdgeInsets.zero, shape: card),
       dialogTheme: DialogThemeData(backgroundColor: surface, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12))),
       popupMenuTheme: PopupMenuThemeData(color: surface, shape: small),
-      snackBarTheme: SnackBarThemeData(behavior: SnackBarBehavior.floating, shape: small),
+      bannerTheme: MaterialBannerThemeData(
+        backgroundColor: scheme.inverseSurface,
+        contentTextStyle: TextStyle(color: scheme.onInverseSurface),
+      ),
+      snackBarTheme: SnackBarThemeData(behavior: SnackBarBehavior.fixed, showCloseIcon: true, shape: small),
       progressIndicatorTheme: ProgressIndicatorThemeData(color: fill, linearTrackColor: raised, borderRadius: BorderRadius.circular(1.5)),
       dividerTheme: DividerThemeData(color: scheme.onSurface.withValues(alpha: 0.08), space: 1),
       bottomSheetTheme: BottomSheetThemeData(
@@ -106,7 +111,7 @@ abstract final class Brand {
             ? OutlineInputBorder(borderRadius: BorderRadius.circular(radiusSmall), borderSide: BorderSide(color: dark ? Colors.white : BstvTokens.canvas, width: 3))
             : OutlineInputBorder(borderRadius: BorderRadius.circular(radiusSmall), borderSide: BorderSide(color: primary, width: 1.5)),
       ),
-    );
+    ));
   }
 }
 

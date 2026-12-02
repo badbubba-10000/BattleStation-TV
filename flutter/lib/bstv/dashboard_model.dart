@@ -91,9 +91,33 @@ class DashboardInstance {
         y > 120000 ||
         maxItems < 1 ||
         maxItems > 30 ||
-        !{'grid', 'list', 'carousel', 'compact'}.contains(displayStyle) ||
+        !{
+          'grid',
+          'list',
+          'carousel',
+          'compact',
+          'landscape',
+        }.contains(displayStyle) ||
         !{'current', 'all'}.contains(sourceScope) ||
-        !{'catalog', 'name', 'random', 'recent'}.contains(sort) ||
+        !{
+          'collection',
+          'catalog',
+          'name',
+          'random',
+          'recent',
+          'featuredMovies',
+          'featuredSeries',
+          'recentMovies',
+          'recentSeries',
+          'continue',
+          'recommended',
+          'because',
+          'watchlist',
+          'history',
+          'rating',
+          'favoriteMovies',
+          'favoriteSeries',
+        }.contains(sort) ||
         !padding.isFinite ||
         padding < 0 ||
         padding > 32 ||

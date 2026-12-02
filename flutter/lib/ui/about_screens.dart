@@ -11,8 +11,7 @@ import 'package:iptvmac/ui/onboarding.dart';
 import 'package:iptvmac/ui/tv.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
-import 'package:iptvmac/core/android_update.dart'
-    show bstvGithubRepo, bstvUpdatesConfigured;
+import 'package:iptvmac/core/android_update.dart' show bstvUpdatesConfigured;
 import 'package:iptvmac/ui/bstv_release_notes.dart';
 import 'package:iptvmac/bstv/unlockables.dart';
 
@@ -26,7 +25,8 @@ Future<void> _open(String url) async {
 }
 
 class AboutScreen extends StatelessWidget {
-  const AboutScreen({super.key});
+  const AboutScreen({super.key, this.embedded = false});
+  final bool embedded;
 
   @override
   Widget build(BuildContext context) {
@@ -35,10 +35,10 @@ class AboutScreen extends StatelessWidget {
     final cs = Theme.of(context).colorScheme;
     return TvFrame(
       child: Scaffold(
-        appBar: AppBar(title: Text(l.settingsAbout)),
+        appBar: embedded ? null : AppBar(title: Text(l.settingsAbout)),
         body: Center(
           child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 640),
+            constraints: const BoxConstraints(maxWidth: 1080),
             child: ListView(
               scrollCacheExtent: tvCache(12000),
               padding: const EdgeInsets.all(16),
@@ -94,6 +94,8 @@ class AboutScreen extends StatelessWidget {
                     ),
                   ),
                 ),
+                const SizedBox(height: 8),
+                const Center(child: Text('Developer: badbubba-10000')),
                 const SizedBox(height: 14),
                 FutureBuilder<PackageInfo>(
                   future: PackageInfo.fromPlatform(),
@@ -170,39 +172,6 @@ class AboutScreen extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(height: 8),
-                const Card(
-                  child: ExpansionTile(
-                    leading: Icon(Icons.lightbulb_outline),
-                    title: Text('Planned update names'),
-                    subtitle: Text('Examples only — not released'),
-                    children: [
-                      ListTile(
-                        title: Text('Appearance Update'),
-                        subtitle: Text(
-                          'Themes, interface presets and visual customization',
-                        ),
-                      ),
-                      ListTile(
-                        title: Text('Discovery Update'),
-                        subtitle: Text(
-                          'Recommendation widgets and movie/series browsing',
-                        ),
-                      ),
-                      ListTile(
-                        title: Text('Connected Update'),
-                        subtitle: Text(
-                          'Optional account and settings synchronization',
-                        ),
-                      ),
-                      ListTile(
-                        title: Text('Living Room Update'),
-                        subtitle: Text(
-                          'Google TV and Android TV remote-friendly layouts',
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
                 const SizedBox(height: 20),
                 const Text(
                   'BattleStation TV — independently modified IPTV player. Based on open-source IPTVMac (Goelir and contributors), with modifications in 2026. The original project does not endorse or maintain this version.',
@@ -252,22 +221,40 @@ class AboutScreen extends StatelessWidget {
                           ),
                         ),
                       ),
-                      // BattleStation TV links belong to this project, not the upstream author.
-                      ListTile(
-                        leading: const Icon(Icons.code_outlined),
-                        title: const Text('BattleStation TV source code'),
-                        subtitle: Text(
-                          bstvUpdatesConfigured
-                              ? 'View the source for this modified version'
-                              : 'Repository not configured yet; source must be supplied when distributing builds',
+                      if (isDesktop) ...[
+                        ListTile(
+                          leading: const Icon(Icons.code_outlined),
+                          title: const Text('Official GitHub repository'),
+                          trailing: const Icon(Icons.open_in_new, size: 18),
+                          onTap: () => _open(
+                            'https://github.com/badbubba-10000/BattleStation-TV',
+                          ),
                         ),
-                        trailing: bstvUpdatesConfigured
-                            ? const Icon(Icons.open_in_new, size: 18)
-                            : null,
-                        onTap: bstvUpdatesConfigured
-                            ? () => _open('https://github.com/$bstvGithubRepo')
-                            : null,
-                      ),
+                        ListTile(
+                          leading: const Icon(Icons.download_outlined),
+                          title: const Text('Latest downloads'),
+                          trailing: const Icon(Icons.open_in_new, size: 18),
+                          onTap: () => _open(
+                            'https://github.com/badbubba-10000/BattleStation-TV/releases/latest',
+                          ),
+                        ),
+                        ListTile(
+                          leading: const Icon(Icons.history_outlined),
+                          title: const Text('Release history'),
+                          trailing: const Icon(Icons.open_in_new, size: 18),
+                          onTap: () => _open(
+                            'https://github.com/badbubba-10000/BattleStation-TV/releases',
+                          ),
+                        ),
+                        ListTile(
+                          leading: const Icon(Icons.bug_report_outlined),
+                          title: const Text('Report a problem'),
+                          trailing: const Icon(Icons.open_in_new, size: 18),
+                          onTap: () => _open(
+                            'https://github.com/badbubba-10000/BattleStation-TV/issues',
+                          ),
+                        ),
+                      ],
                       ListTile(
                         key: const Key('acks-tile'),
                         leading: const Icon(Icons.menu_book_outlined),

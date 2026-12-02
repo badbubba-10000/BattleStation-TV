@@ -13,6 +13,13 @@ void main() {
       'each widget keeps one original heading in Home, edit and preview (custom=$customTitles)',
       (tester) async {
         final h = await Harness.create(tester, withAccount: true, sync: true);
+        // Exercise the supported classic dashboard explicitly; adaptive phones
+        // use the streaming home, covered by phase2_screens_test.
+        await h.model.applyBstvTheme(
+          h.model.prefs.bstvTheme.withInterface(
+            h.model.prefs.bstvTheme.interface.copyWith(presentation: 'classic'),
+          ),
+        );
         tester.view.devicePixelRatio = 1;
         tester.view.physicalSize = const Size(1440, 1000);
         addTearDown(tester.view.reset);
@@ -91,6 +98,13 @@ void main() {
       'real-data editor move resize save and cancel at ${size.width}',
       (tester) async {
         final h = await Harness.create(tester, withAccount: true, sync: true);
+        // Exercise the supported classic dashboard explicitly; adaptive phones
+        // use the streaming home, covered by phase2_screens_test.
+        await h.model.applyBstvTheme(
+          h.model.prefs.bstvTheme.withInterface(
+            h.model.prefs.bstvTheme.interface.copyWith(presentation: 'classic'),
+          ),
+        );
         tester.view.devicePixelRatio = 1;
         tester.view.physicalSize = size;
         addTearDown(tester.view.reset);

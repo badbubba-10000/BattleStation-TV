@@ -1,3 +1,6 @@
+import 'package:iptvmac/ui/requested_availability_host.dart';
+import 'package:iptvmac/bstv/dvr_notices.dart';
+import 'package:iptvmac/bstv/background_scene.dart';
 // Modified for BattleStation TV, 2026-11-22. See BSTV-NOTICE.md.
 import 'package:flutter/material.dart';
 import 'package:iptvmac/bstv/identity.dart';
@@ -12,6 +15,7 @@ import 'package:iptvmac/l10n/app_localizations.dart';
 import 'package:iptvmac/ui/root.dart';
 import 'package:iptvmac/ui/theme.dart';
 import 'package:iptvmac/ui/tv.dart';
+import 'package:iptvmac/ui/tv_density.dart';
 import 'package:provider/provider.dart';
 
 /// The app: Material 3, light/dark/system, the 31 languages (right-to-left ones mirror by themselves).
@@ -23,10 +27,7 @@ class IptvApp extends StatelessWidget {
     this.locale,
     this.dashboard = true,
     this.core,
-  }) : downloads = isTelevision
-           ? DownloadsModel.disabled()
-           : downloads ??
-                 DownloadsModel.disabled(); // a TV has no storage for downloads
+  }) : downloads = downloads ?? DownloadsModel.disabled();
   final LibraryModel model;
   final CoreServices? core;
 
@@ -53,29 +54,73 @@ class IptvApp extends StatelessWidget {
             ),
       ),
     ],
-    child: Selector<LibraryModel, String>(
-      selector: (_, current) => current.prefs.bstvTheme.encode(),
+    child: Selector<LibraryModel, (String, DeviceLayoutProfile?)>(
+      selector: (_, current) =>
+          (current.prefs.bstvTheme.encode(), current.prefs.layoutOverride),
       builder: (_, encoded, _) {
-        final currentTheme = BstvThemePackage.decode(encoded);
+        final currentTheme = BstvThemePackage.decode(encoded.$1);
         final accent = Color(currentTheme.accentArgb);
+        ThemeData backgroundTheme(ThemeData t) =>
+            currentTheme.backgrounds.scopes.isEmpty
+            ? t
+            : transparentBackgroundCanvas(t);
         return MaterialApp(
-        title: BstvIdentity.name,
-        debugShowCheckedModeBanner: false,
-        theme: currentTheme.interface.apply(Brand.theme(Brightness.light, accentOverride: accent)),
-        darkTheme: currentTheme.interface.apply(Brand.theme(Brightness.dark, accentOverride: accent)),
-        highContrastTheme: Brand.theme(Brightness.light, high: true, accentOverride: accent),
-        highContrastDarkTheme: Brand.theme(Brightness.dark, high: true, accentOverride: accent),
-        themeMode: switch (currentTheme.appearance) {
-          'light' => ThemeMode.light,
-          'dark' => ThemeMode.dark,
-          _ => ThemeMode.system,
-        },
-        locale: locale,
-        localizationsDelegates: AppLocalizations.localizationsDelegates,
-        supportedLocales: AppLocalizations.supportedLocales,
-        builder: (context,child)=>MediaQuery(data:MediaQuery.of(context).copyWith(disableAnimations:currentTheme.interface.reducedMotion || MediaQuery.of(context).disableAnimations),child:isTelevision?TvShell(child:child!):child!),
-        home: RootScreen(dashboard: dashboard),
-      );
+          title: BstvIdentity.name,
+          debugShowCheckedModeBanner: false,
+          theme: backgroundTheme(
+            tvTheme(
+              currentTheme.colors.apply(
+                currentTheme.interface.apply(
+                  Brand.theme(Brightness.light, accentOverride: accent),
+                ),
+              ),
+              currentTheme.interface,
+            ),
+          ),
+          darkTheme: backgroundTheme(
+            tvTheme(
+              currentTheme.colors.apply(
+                currentTheme.interface.apply(
+                  Brand.theme(Brightness.dark, accentOverride: accent),
+                ),
+              ),
+              currentTheme.interface,
+            ),
+          ),
+          highContrastTheme: Brand.theme(
+            Brightness.light,
+            high: true,
+            accentOverride: accent,
+          ),
+          highContrastDarkTheme: Brand.theme(
+            Brightness.dark,
+            high: true,
+            accentOverride: accent,
+          ),
+          themeMode: switch (currentTheme.appearance) {
+            'light' => ThemeMode.light,
+            'dark' => ThemeMode.dark,
+            _ => ThemeMode.system,
+          },
+          locale: locale,
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context).copyWith(
+              disableAnimations:
+                  currentTheme.interface.reducedMotion ||
+                  MediaQuery.of(context).disableAnimations,
+            ),
+            child: RequestedAvailabilityHost(
+              child: DvrNoticeHost(
+                child: BackgroundCanvas(
+                  child: isTelevision ? TvShell(child: child!) : child!,
+                ),
+              ),
+            ),
+          ),
+          home: RootScreen(dashboard: dashboard),
+        );
       },
     ),
   );

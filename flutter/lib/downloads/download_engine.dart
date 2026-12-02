@@ -8,20 +8,37 @@ enum EngineError { noSpace, notFound, other }
 
 /// A state change and/or progress of one job. [bytes] and [total] are -1 when unknown.
 class EngineUpdate {
-  const EngineUpdate(this.id, {this.state, this.bytes = -1, this.total = -1, this.error});
+  const EngineUpdate(
+    this.id, {
+    this.state,
+    this.bytes = -1,
+    this.total = -1,
+    this.error,
+    this.savedUri,
+  });
   final String id;
   final EngineState? state;
   final int bytes, total;
   final EngineError? error;
+  final String? savedUri;
 }
 
 class EngineJob {
-  const EngineJob({required this.id, required this.url, required this.path, required this.title});
+  const EngineJob({
+    required this.id,
+    required this.url,
+    required this.path,
+    required this.title,
+    this.directoryUri,
+    this.fileName,
+  });
   final String id;
 
   /// Holds the account password: only the engine's private storage may keep it.
   final Uri url;
   final String path;
+  final Uri? directoryUri;
+  final String? fileName;
 
   /// The only text a notification shows.
   final String title;

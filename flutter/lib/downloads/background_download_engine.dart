@@ -29,9 +29,18 @@ class BackgroundDownloadEngine implements DownloadEngine {
     _sub ??= _downloader.updates.listen(_onUpdate);
     await _downloader.configure(
       globalConfig: [
-        (Config.holdingQueue, (1, null, null)), // many providers allow a single connection
-        (Config.runInForeground, Config.always), // no 9 minute limit, a better chance to survive in the background
-        (Config.checkAvailableSpace, 1024), // fails with a file system error when less than 1 GB would stay free
+        (
+          Config.holdingQueue,
+          (1, null, null),
+        ), // many providers allow a single connection
+        (
+          Config.runInForeground,
+          Config.always,
+        ), // no 9 minute limit, a better chance to survive in the background
+        (
+          Config.checkAvailableSpace,
+          1024,
+        ), // fails with a file system error when less than 1 GB would stay free
       ],
       androidConfig: [(Config.tempFilePath, partialDir)],
     );
@@ -51,27 +60,48 @@ class BackgroundDownloadEngine implements DownloadEngine {
       _askedNotifications = true;
       try {
         final p = _downloader.permissions;
-        if (await p.status(PermissionType.notifications) != PermissionStatus.granted) await p.request(PermissionType.notifications);
+        if (await p.status(PermissionType.notifications) !=
+            PermissionStatus.granted) {
+          await p.request(PermissionType.notifications);
+        }
       } catch (_) {
         // a denied permission only hides the notification
       }
     }
+    if (job.directoryUri != null) {
+      return _downloader.enqueue(
+        UriDownloadTask(
+          taskId: job.id,
+          url: job.url.toString(),
+          directoryUri: job.directoryUri!,
+          filename: job.fileName,
+          displayName: job.title,
+          updates: Updates.statusAndProgress,
+          allowPause: false,
+          retries: 0,
+        ),
+      );
+    }
     final f = File(job.path);
-    return _downloader.enqueue(DownloadTask(
-      taskId: job.id,
-      url: job.url.toString(),
-      baseDirectory: BaseDirectory.root,
-      directory: f.parent.path,
-      filename: f.uri.pathSegments.last,
-      displayName: job.title,
-      updates: Updates.statusAndProgress,
-      allowPause: true,
-      retries: 3,
-    ));
+    return _downloader.enqueue(
+      DownloadTask(
+        taskId: job.id,
+        url: job.url.toString(),
+        baseDirectory: BaseDirectory.root,
+        directory: f.parent.path,
+        filename: f.uri.pathSegments.last,
+        displayName: job.title,
+        updates: Updates.statusAndProgress,
+        allowPause: true,
+        retries: 3,
+      ),
+    );
   }
 
   Future<DownloadTask?> _task(String id) async {
-    final t = await _downloader.taskForId(id) ?? (await _downloader.database.recordForId(id))?.task;
+    final t =
+        await _downloader.taskForId(id) ??
+        (await _downloader.database.recordForId(id))?.task;
     return t is DownloadTask ? t : null;
   }
 
@@ -97,9 +127,22 @@ class BackgroundDownloadEngine implements DownloadEngine {
   Future<Map<String, EngineUpdate>> known() async {
     final out = <String, EngineUpdate>{};
     for (final r in await _downloader.database.allRecords()) {
-      final u = _fromStatus(r.task.taskId, r.status, r.exception, r.progress, r.expectedFileSize);
+      final u = _fromStatus(
+        r.task.taskId,
+        r.status,
+        r.exception,
+        r.progress,
+        r.expectedFileSize,
+        savedUri: r.task is UriTask
+            ? (r.task as UriTask).fileUri?.toString()
+            : null,
+      );
       out[r.task.taskId] = u;
-      if (u.state == EngineState.done || u.state == EngineState.failed || u.state == EngineState.canceled) await _forget(r.task.taskId);
+      if (u.state == EngineState.done ||
+          u.state == EngineState.failed ||
+          u.state == EngineState.canceled) {
+        await _forget(r.task.taskId);
+      }
     }
     return out;
   }
@@ -108,18 +151,49 @@ class BackgroundDownloadEngine implements DownloadEngine {
     final id = u.task.taskId;
     switch (u) {
       case TaskStatusUpdate():
-        final e = _fromStatus(id, u.status, u.exception, -1, -1);
+        final e = _fromStatus(
+          id,
+          u.status,
+          u.exception,
+          -1,
+          -1,
+          savedUri: u.task is UriTask
+              ? (u.task as UriTask).fileUri?.toString()
+              : null,
+        );
         _updates.add(e);
-        if (u.status.isFinalState) Timer(const Duration(seconds: 3), () => _forget(id)); // after the package has written its own record
+        if (u.status.isFinalState) {
+          Timer(
+            const Duration(seconds: 3),
+            () => _forget(id),
+          ); // after the package has written its own record
+        }
       case TaskProgressUpdate():
-        if (u.progress < 0 || u.progress > 1) return; // the negative values are states, reported above
+        if (u.progress < 0 || u.progress > 1) {
+          return; // the negative values are states, reported above
+        }
         final total = u.hasExpectedFileSize ? u.expectedFileSize : -1;
-        _updates.add(EngineUpdate(id, bytes: total > 0 ? (u.progress * total).round() : -1, total: total));
+        _updates.add(
+          EngineUpdate(
+            id,
+            bytes: total > 0 ? (u.progress * total).round() : -1,
+            total: total,
+          ),
+        );
     }
   }
 
-  static EngineUpdate _fromStatus(String id, TaskStatus s, TaskException? ex, double progress, int total) {
-    final bytes = total > 0 && progress >= 0 && progress <= 1 ? (progress * total).round() : -1;
+  static EngineUpdate _fromStatus(
+    String id,
+    TaskStatus s,
+    TaskException? ex,
+    double progress,
+    int total, {
+    String? savedUri,
+  }) {
+    final bytes = total > 0 && progress >= 0 && progress <= 1
+        ? (progress * total).round()
+        : -1;
     final state = switch (s) {
       TaskStatus.enqueued || TaskStatus.waitingToRetry => EngineState.queued,
       TaskStatus.running => EngineState.running,
@@ -130,10 +204,21 @@ class BackgroundDownloadEngine implements DownloadEngine {
     };
     final error = switch (s) {
       TaskStatus.notFound => EngineError.notFound,
-      TaskStatus.failed => ex is TaskFileSystemException && ex.description.toLowerCase().contains('space') ? EngineError.noSpace : EngineError.other,
+      TaskStatus.failed =>
+        ex is TaskFileSystemException &&
+                ex.description.toLowerCase().contains('space')
+            ? EngineError.noSpace
+            : EngineError.other,
       _ => null,
     };
-    return EngineUpdate(id, state: state, bytes: bytes, total: total, error: error);
+    return EngineUpdate(
+      id,
+      state: state,
+      bytes: bytes,
+      total: total,
+      error: error,
+      savedUri: savedUri,
+    );
   }
 
   Future<void> _forget(String id) async {

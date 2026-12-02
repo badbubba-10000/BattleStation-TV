@@ -1,6 +1,9 @@
+import 'background_scene.dart';
+
 // BattleStation TV interface preset gallery and sandbox preview. GPLv3.
 // No provider connections or actual artwork are accessed during preview.
 import 'package:flutter/material.dart';
+import 'package:iptvmac/ui/demo_preview_screen.dart';
 
 import 'dashboard_model.dart';
 import 'interface_presets.dart';
@@ -16,15 +19,12 @@ class BstvPresetPicker extends StatefulWidget {
 }
 
 class _BstvPresetPickerState extends State<BstvPresetPicker> {
-  BstvInterfacePreset selected = BstvInterfacePreset.all.first;
+  BstvInterfacePreset selected = BstvInterfacePreset.factoryPreset;
   DashboardDevice device = DashboardDevice.desktop;
 
   @override
   Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        DropdownButtonFormField<String>(
+    final picker = KeyedSubtree(key: ValueKey(selected.name), child: DropdownButtonFormField<String>(
           key: const Key('bstv-preset-selector'),
           initialValue: selected.name,
           decoration: const InputDecoration(
@@ -34,7 +34,16 @@ class _BstvPresetPickerState extends State<BstvPresetPicker> {
           isExpanded: true,
           items: [
             for (final preset in BstvInterfacePreset.all)
-              DropdownMenuItem(value: preset.name, child: Text(preset.name)),
+              DropdownMenuItem(
+                value: preset.name,
+                child: Text(
+                  preset.isFactoryDefault
+                      ? 'BattleStation Cinematic — Factory default'
+                      : preset.name,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
           ],
           onChanged: (value) {
             if (value != null) {
@@ -45,32 +54,30 @@ class _BstvPresetPickerState extends State<BstvPresetPicker> {
               });
             }
           },
-        ),
+        ));
+    final preview = Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text('Preset Preview', style: Theme.of(context).textTheme.titleLarge),
         const SizedBox(height: 8),
+        if (selected.isFactoryDefault)
+          const Text('BattleStation Cinematic — Factory default'),
         Text(selected.description),
-        const SizedBox(height: 12),
-        SegmentedButton<DashboardDevice>(
-          showSelectedIcon: false,
-          segments: const [
-            ButtonSegment(
-              value: DashboardDevice.phone,
-              label: Text('Phone'),
-              icon: Icon(Icons.phone_android),
+        TextButton.icon(
+          key: const Key('preset-isolated-demo'),
+          onPressed: () => Navigator.of(context).push(
+            MaterialPageRoute<void>(
+              builder: (_) =>
+                  DemoPreviewScreen(previewTheme: selected.buildTheme()),
             ),
-            ButtonSegment(
-              value: DashboardDevice.tablet,
-              label: Text('Tablet'),
-              icon: Icon(Icons.tablet),
-            ),
-            ButtonSegment(
-              value: DashboardDevice.desktop,
-              label: Text('Desktop'),
-              icon: Icon(Icons.desktop_windows),
-            ),
-          ],
-          selected: {device},
-          onSelectionChanged: (set) => setState(() => device = set.first),
+          ),
+          icon: const Icon(Icons.preview_outlined),
+          label: const Text('Try this preset in isolated Demo on this device'),
         ),
+        const SizedBox(height: 12),
+        Wrap(spacing: 6, runSpacing: 6, children: [
+          for (final entry in const {DashboardDevice.phone: 'Phone', DashboardDevice.tablet: 'Tablet', DashboardDevice.desktop: 'Desktop / TV preview'}.entries)
+            ChoiceChip(label: Text(entry.value), selected: device == entry.key,
+              onSelected: (_) => setState(() => device = entry.key)),
+        ]),
         const SizedBox(height: 10),
         BstvPresetMiniature(preset: selected, device: device),
         const SizedBox(height: 12),
@@ -98,8 +105,39 @@ class _BstvPresetPickerState extends State<BstvPresetPicker> {
             ),
           ],
         ),
-      ],
-    );
+    ]);
+    return LayoutBuilder(builder: (context, bounds) {
+      final wide = bounds.maxWidth >= 720 && MediaQuery.textScalerOf(context).scale(1) <= 1.4;
+      if (!wide) return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [picker, const SizedBox(height: 12), preview]);
+      return Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Expanded(flex: 5, child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          picker,
+          const SizedBox(height: 8),
+          SizedBox(height: 420, child: ListView.builder(
+            primary: false, itemCount: BstvInterfacePreset.all.length,
+            itemBuilder: (context, index) {
+              final preset = BstvInterfacePreset.all[index];
+              final background = preset.buildTheme().backgrounds.scopes['global'];
+              return Card(child: ListTile(
+                key: ValueKey('preset-choice-${preset.name}'),
+                selected: selected == preset,
+                selectedTileColor: Theme.of(context).colorScheme.secondaryContainer,
+                leading: SizedBox(width: 72, height: 42, child: ClipRRect(
+                  borderRadius: BorderRadius.circular(6),
+                  child: background == null ? ColoredBox(color: Color(preset.accent)) : BackgroundScene(style: background),
+                )),
+                title: Text(preset.displayName),
+                subtitle: preset.isFactoryDefault ? const Text('Factory default') : null,
+                trailing: Icon(selected == preset ? Icons.radio_button_checked : Icons.radio_button_unchecked),
+                onTap: () => setState(() => selected = preset),
+              ));
+            },
+          )),
+        ])),
+        const SizedBox(width: 12),
+        Expanded(flex: 6, child: Card(child: Padding(padding: const EdgeInsets.all(12), child: preview))),
+      ]);
+    });
   }
 }
 
@@ -116,11 +154,18 @@ class BstvPresetMiniature extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = ColorScheme.fromSeed(
-      seedColor: Color(preset.accent),
-      brightness: Brightness.dark,
-    );
-    final layout = preset.buildTheme().layoutFor(device);
+    final theme = preset.buildTheme();
+    final scheme = theme.colors
+        .apply(
+          ThemeData(
+            colorScheme: ColorScheme.fromSeed(
+              seedColor: Color(preset.accent),
+              brightness: Brightness.dark,
+            ),
+          ),
+        )
+        .colorScheme;
+    final layout = theme.layoutFor(device);
     final widgets = layout.widgets.where((item) => item.visible).toList()
       ..sort((a, b) {
         final row = a.y.compareTo(b.y);
@@ -194,6 +239,8 @@ class BstvPresetMiniature extends StatelessWidget {
                 child: ClipRect(
                   child: Stack(
                     children: [
+                      if (theme.backgrounds.scopes['global'] case final style?)
+                        Positioned.fill(child: BackgroundScene(style: style)),
                       for (final item in widgets)
                         Positioned(
                           left: item.x * scale,

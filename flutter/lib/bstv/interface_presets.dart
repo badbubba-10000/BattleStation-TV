@@ -2,10 +2,12 @@
 // No third-party artwork, branding, credentials or proprietary UI assets.
 import 'dart:math' as math;
 
+import 'background_model.dart';
 import 'dashboard_editor_model.dart';
 import 'dashboard_model.dart';
 import 'theme_package.dart';
 import 'interface_layout.dart';
+import 'visual_design.dart';
 
 class BstvInterfacePreset {
   const BstvInterfacePreset(
@@ -56,16 +58,22 @@ class BstvInterfacePreset {
     DashboardKind.dvr,
   ];
 
+  static const factoryPresetId = 'BattleStation Original';
+  static BstvInterfacePreset get factoryPreset =>
+      all.singleWhere((preset) => preset.name == factoryPresetId);
+  bool get isFactoryDefault => name == factoryPresetId;
+  String get displayName => isFactoryDefault ? 'BattleStation Cinematic' : name;
+
   static const all = <BstvInterfacePreset>[
     BstvInterfacePreset(
       'BattleStation Original',
-      'Original purple home dashboard',
+      'Original BattleStation purple cinematic home dashboard',
       0xFF7838D6,
       cinematic,
     ),
     BstvInterfacePreset(
       'Netflix-inspired',
-      'Cinematic hero and large movie rows',
+      'Netflix-inspired: full-width poster rows and a large hero',
       0xFFE53935,
       cinematic,
       heroHeight: 430,
@@ -74,7 +82,7 @@ class BstvInterfacePreset {
     ),
     BstvInterfacePreset(
       'Hulu-inspired',
-      'Green accents and prominent browsing',
+      'Showcase: full-width landscape entertainment sections',
       0xFF21B66F,
       cinematic,
       heroHeight: 370,
@@ -82,7 +90,7 @@ class BstvInterfacePreset {
     ),
     BstvInterfacePreset(
       'Peacock-inspired',
-      'Violet highlights and compact content rows',
+      'Spotlight: mixed landscape movies and poster carousels',
       0xFFAD62ED,
       cinematic,
       heroHeight: 340,
@@ -90,21 +98,21 @@ class BstvInterfacePreset {
     ),
     BstvInterfacePreset(
       'Jellyfin-inspired',
-      'Media library first with blue accents',
+      'Personal Library: organized poster grids, library first',
       0xFF278BCE,
       library,
       tileHeight: 300,
     ),
     BstvInterfacePreset(
       'Plex-inspired',
-      'Gold accent and collection-first browsing',
+      'Media Center: sidebar and compact media lists',
       0xFFE6A526,
       library,
       tileHeight: 290,
     ),
     BstvInterfacePreset(
       'YouTube-inspired',
-      'Dense video grid and smaller feature card',
+      'Content Feed: landscape thumbnails and compact hero',
       0xFFED3B38,
       library,
       heroHeight: 250,
@@ -181,6 +189,16 @@ class BstvInterfacePreset {
       tileHeight: 220,
       maxItems: 14,
     ),
+    BstvInterfacePreset(
+      'Streaming Hub',
+      'Compact labeled navigation, featured banner and real horizontal shelves',
+      BstvThemePackage.legacyAccent,
+      cinematic,
+      heroHeight: 220,
+      tileHeight: 230,
+      padding: 10,
+      maxItems: 12,
+    ),
   ];
 
   String get _navigation => switch (all.indexWhere((p) => p.name == name)) {
@@ -209,7 +227,18 @@ class BstvInterfacePreset {
       for (final kind in order) {
         final isHero = kind == DashboardKind.featured;
         final isGuide = kind == DashboardKind.guide;
-        final width = (isHero || (isGuide && list)) ? canvas : standardWidth;
+        final media =
+            kind == DashboardKind.movies || kind == DashboardKind.series;
+        final wide =
+            media &&
+            const {
+              'Netflix-inspired',
+              'Hulu-inspired',
+              'Peacock-inspired',
+            }.contains(name);
+        final width = (isHero || wide || (isGuide && list))
+            ? canvas
+            : standardWidth;
         final minHeight = DashboardRegistry.definitions[kind]!.minHeight;
         widgets.add(
           DashboardInstance(
@@ -218,7 +247,18 @@ class BstvInterfacePreset {
             width: width,
             height: math.max(minHeight, isHero ? heroHeight : tileHeight),
             maxItems: maxItems,
-            displayStyle: list ? 'list' : 'grid',
+            displayStyle: list
+                ? 'list'
+                : media
+                ? switch (name) {
+                    'Netflix-inspired' => 'carousel',
+                    'Hulu-inspired' || 'YouTube-inspired' => 'landscape',
+                    'Peacock-inspired' =>
+                      kind == DashboardKind.movies ? 'landscape' : 'carousel',
+                    'Plex-inspired' => 'list',
+                    _ => 'grid',
+                  }
+                : 'grid',
             padding: padding,
           ),
         );
@@ -232,9 +272,47 @@ class BstvInterfacePreset {
       accentArgb: accent,
       dashboardOrder: [for (final kind in order) kind.name],
       hiddenWidgets: const [],
-      layouts: layouts,
+      backgrounds: const BackgroundSet().set(
+        'global',
+        BackgroundStyle.builtin(switch (name) {
+          'BattleStation Original' => 'bstv-command-center',
+          'Netflix-inspired' => 'bstv-crimson-cinema',
+          'Hulu-inspired' => 'bstv-emerald-horizon',
+          'Peacock-inspired' => 'bstv-midnight-spectrum',
+          'Jellyfin-inspired' => 'bstv-violet-crystal',
+          'Plex-inspired' => 'bstv-amber-eclipse',
+          'YouTube-inspired' => 'bstv-graphite-studio',
+          'Apple TV-inspired' => 'bstv-silver-frost',
+          'Disney-inspired' => 'bstv-starlight-blue',
+          'Prime Video-inspired' => 'bstv-ocean-screen',
+          'Classic Cable TV' => 'bstv-broadcast-blue',
+          'TiviMate-inspired' => 'bstv-azure-guide',
+          'IPTV Smarters-inspired' => 'bstv-sapphire-panels',
+          'Kodi-inspired' => 'bstv-cyan-media',
+          'Sparkle TV-inspired' => 'bstv-glacier-light',
+          'OTT Navigator-inspired' => 'bstv-teal-navigator',
+          'Streaming Hub' => 'bstv-violet-hub',
+          _ => 'bstv-command-center',
+        }).copy({'overlay': .18}),
+      ),
+      layouts: name == 'Streaming Hub' || isFactoryDefault ? const {} : layouts,
       interface: InterfaceLayout(
-        navigation: _navigation,
+        heroPresentation: heroHeight >= 370
+            ? 'dual'
+            : name == 'Streaming Hub'
+            ? 'carousel'
+            : 'single',
+        design: VisualDesign(
+          depth: list ? 1 : 3,
+          posterRadius: list ? 8 : 18,
+          controlRadius: list ? 8 : 14,
+          posterWidth: maxItems >= 14 ? 104 : 124,
+        ),
+        navigation: name == 'Streaming Hub' ? 'compact' : _navigation,
+        presentation: name == 'Streaming Hub' || isFactoryDefault
+            ? 'streaming'
+            : 'adaptive',
+        homeRows: false,
         movies: list
             ? 'list'
             : maxItems >= 14

@@ -34,23 +34,41 @@ class PlayerModel extends ChangeNotifier {
     UpNext? upNext,
     DateTime Function() clock = DateTime.now,
     this.canRotate = false,
+    this.mobileFullscreen = false,
     this.guideAvailable = false,
-  })  : _now = clock,
-        core = PlaybackController(engine, tickInterval: tickInterval, clock: clock),
-        upNext = upNext ?? UpNext(),
-        controls = ControlsVisibility(now: clock(), hideAfter: Duration(milliseconds: (prefs.barsHideSeconds * 1000).round())),
-        videoScale = prefs.videoScale,
-        subScale = prefs.subScale,
-        subDelay = prefs.subDelay {
+  }) : _now = clock,
+       core = PlaybackController(
+         engine,
+         tickInterval: tickInterval,
+         clock: clock,
+       ),
+       upNext = upNext ?? UpNext(),
+       controls = ControlsVisibility(
+         now: clock(),
+         hideAfter: Duration(
+           milliseconds: (prefs.barsHideSeconds * 1000).round(),
+         ),
+       ),
+       videoScale = prefs.videoScale,
+       subScale = prefs.subScale,
+       subDelay = prefs.subDelay {
     // A remote is slower than a finger: on a TV the controls stay at least 5 s after the last key (0 = never hide stays 0).
-    if (isTelevision && controls.hideAfter > Duration.zero && controls.hideAfter < tvHideAfter) controls.hideAfter = tvHideAfter;
+    if (isTelevision &&
+        controls.hideAfter > Duration.zero &&
+        controls.hideAfter < tvHideAfter) {
+      controls.hideAfter = tvHideAfter;
+    }
     engine.setBuffer(prefs.bufferSize.maxBytes, prefs.bufferSize.readaheadSecs);
     _applySubtitleStyle();
     core.onSaveProgress = _save;
     core.onEndChanged = _endChanged;
     core.onSleep = close;
     core.addListener(_pulse);
-    if (isTelevision) tvExitHooks.add(close); // a long press of Back leaves the app: stop and save first
+    if (isTelevision) {
+      tvExitHooks.add(
+        close,
+      ); // a long press of Back leaves the app: stop and save first
+    }
     this.upNext.addListener(notifyListeners);
     _subs = [
       system.pipChanges.stream.listen(_pipChanged),
@@ -59,31 +77,41 @@ class PlayerModel extends ChangeNotifier {
     _refreshQueues();
     _refreshSkip();
     _refreshKeeper();
-    unawaited(system.isPipSupported().then((v) {
-      pipSupported = v;
-      notifyListeners();
-    }));
-    unawaited(system
-        .activate(PlayerCommands(
-          play: () => setPlaying(true),
-          pause: () => setPlaying(false),
-          skip: skip,
-          seek: seekTo,
-          next: goNext,
-          previous: previous,
-          stop: close,
-          isPlaying: () => !core.paused,
-          seekStep: prefs.seekStep,
-        ))
-        .catchError((Object _) {}).whenComplete(_start));
+    unawaited(
+      system.isPipSupported().then((v) {
+        pipSupported = v;
+        notifyListeners();
+      }),
+    );
+    unawaited(
+      system
+          .activate(
+            PlayerCommands(
+              play: () => setPlaying(true),
+              pause: () => setPlaying(false),
+              skip: skip,
+              seek: seekTo,
+              next: goNext,
+              previous: previous,
+              stop: close,
+              isPlaying: () => !core.paused,
+              seekStep: prefs.seekStep,
+            ),
+          )
+          .catchError((Object _) {})
+          .whenComplete(_start),
+    );
   }
 
   final PlayerHost host;
   final bool guideAvailable;
+  final bool mobileFullscreen;
+  bool _fullscreenBusy = false, _portraitBeforeFullscreen = false;
   bool guideOpen = false;
   bool previewMode = false;
   PlayRequest? lastWorkingLiveRequest;
   bool get muted => _volume == 0;
+
   /// Current desktop player volume as a fraction from 0.0 to 1.0.
   double get volume => _volume;
 
@@ -92,8 +120,10 @@ class PlayerModel extends ChangeNotifier {
 
   void toggleGuide() {
     if (!isLive || !guideAvailable || _closed) return;
-    guideOpen = !guideOpen; touchControls();
+    guideOpen = !guideOpen;
+    touchControls();
   }
+
   final DateTime Function() _now;
   PlayRequest request;
   final PlaybackController core;
@@ -116,7 +146,8 @@ class PlayerModel extends ChangeNotifier {
   bool pipSupported = false;
   bool portrait = false; // the rotate button turned the screen upright
   bool fullscreen = false; // the Windows window fills the screen
-  double _volume = 1; // engine volume on a desktop (0...1); a phone uses the system volume
+  double _volume =
+      1; // engine volume on a desktop (0...1); a phone uses the system volume
   double _volumeBeforeMute = 1;
   final bool canRotate; // phones only: a tablet already follows the device
   bool canZapNext = false;
@@ -146,11 +177,19 @@ class PlayerModel extends ChangeNotifier {
   double _lastAspect = 0;
   DateTime _programmeAt = DateTime.fromMillisecondsSinceEpoch(0);
 
-  void _save(double position, double duration) => host.saveProgress(request, position, duration);
+  void _save(double position, double duration) =>
+      host.saveProgress(request, position, duration);
 
   // The media session is up (audio focus taken) before the first load: another app's audio stops cleanly, not mid-stream.
   void _start() {
-    if (!_closed) core.play(request.url.toString(), live: request.isLive, start: request.start, speed: _keeper?.speed ?? 1);
+    if (!_closed) {
+      core.play(
+        request.url.toString(),
+        live: request.isLive,
+        start: request.start,
+        speed: _keeper?.speed ?? 1,
+      );
+    }
   }
 
   bool get closed => _closed;
@@ -162,7 +201,13 @@ class PlayerModel extends ChangeNotifier {
 
   // What is shown
 
-  bool get holdControls => core.paused || core.atEnd || scrubbing || sheetOpen || core.failed || upNext.isCounting;
+  bool get holdControls =>
+      core.paused ||
+      core.atEnd ||
+      scrubbing ||
+      sheetOpen ||
+      core.failed ||
+      upNext.isCounting;
   bool get controlsVisible => !pipActive && (controls.shown || holdControls);
 
   void touchControls() {
@@ -172,8 +217,12 @@ class PlayerModel extends ChangeNotifier {
 
   void _pulse() {
     if (_closed) return;
-    if (isLive && !core.failed && core.position > 0) lastWorkingLiveRequest = request;
-    if (isLive && core.failed && guideOpen) guideOpen = false; // Errors stay in the live player.
+    if (isLive && !core.failed && core.position > 0) {
+      lastWorkingLiveRequest = request;
+    }
+    if (isLive && core.failed && guideOpen) {
+      guideOpen = false; // Errors stay in the live player.
+    }
     controls.tick(_now(), holding: holdControls);
     system.setAwake(!core.paused);
     final now = _now();
@@ -182,26 +231,39 @@ class PlayerModel extends ChangeNotifier {
       programme = isLive ? host.liveProgramme(request) : null;
       _refreshQueues();
     }
-    system.updateNowPlaying(NowPlaying(
-      title: request.title,
-      subtitle: subtitle,
-      isLive: isLive,
-      position: core.position,
-      duration: core.duration,
-      speed: core.speed,
-      paused: core.paused,
-      buffering: core.buffering,
-      canNext: isLive ? canZapNext : hasNextEpisode,
-      canPrevious: isLive && canZapPrevious,
-    ));
+    system.updateNowPlaying(
+      NowPlaying(
+        title: request.title,
+        subtitle: subtitle,
+        isLive: isLive,
+        position: core.position,
+        duration: core.duration,
+        speed: core.speed,
+        paused: core.paused,
+        buffering: core.buffering,
+        canNext: isLive ? canZapNext : hasNextEpisode,
+        canPrevious: isLive && canZapPrevious,
+      ),
+    );
     skipControls?.update(position: core.position, duration: core.duration);
-    final action = _keeper?.subtitleToApply([for (final t in core.tracks) if (t.type == 'sub') (id: t.id, lang: t.lang, title: t.title)]);
-    if (action != null) core.engine.selectSubtitle(action.track ?? 0); // the saved subtitle language, once per episode
+    final action = _keeper?.subtitleToApply([
+      for (final t in core.tracks)
+        if (t.type == 'sub') (id: t.id, lang: t.lang, title: t.title),
+    ]);
+    if (action != null) {
+      core.engine.selectSubtitle(
+        action.track ?? 0,
+      ); // the saved subtitle language, once per episode
+    }
     final aspect = core.engine.aspect;
     if (_wasPaused != core.paused || (aspect - _lastAspect).abs() > 0.01) {
       _wasPaused = core.paused;
       _lastAspect = aspect;
-      system.updatePip(aspect: aspect, playing: !core.paused, autoEnter: !core.paused);
+      system.updatePip(
+        aspect: aspect,
+        playing: !core.paused,
+        autoEnter: !core.paused,
+      );
     }
     notifyListeners();
   }
@@ -235,7 +297,16 @@ class PlayerModel extends ChangeNotifier {
 
   /// Back on a TV remote: first the countdown or the controls go away, then the player closes (everywhere else it closes at once).
   void back() {
-    if (guideOpen) { guideOpen = false; touchControls(); return; }
+    if (guideOpen) {
+      guideOpen = false;
+      touchControls();
+      return;
+    }
+    if (mobileFullscreen && _fullscreenBusy) return;
+    if (mobileFullscreen && fullscreen) {
+      unawaited(toggleFullscreen());
+      return;
+    }
     if (isTelevision) {
       if (scrubbing) return scrubEnded(commit: false);
       if (upNext.isCounting) return upNext.cancel();
@@ -250,7 +321,9 @@ class PlayerModel extends ChangeNotifier {
   /// Desktop: the mouse wheel and Up/Down change the volume in steps; the level shows like the swipe's.
   void volumeBy(double delta) => _setVolume(_volume + delta);
 
-  void toggleMute() => _setVolume(_volume > 0 ? 0 : (_volumeBeforeMute > 0 ? _volumeBeforeMute : 1));
+  void toggleMute() => _setVolume(
+    _volume > 0 ? 0 : (_volumeBeforeMute > 0 ? _volumeBeforeMute : 1),
+  );
 
   void _setVolume(double v) {
     if (_volume > 0) _volumeBeforeMute = _volume;
@@ -269,9 +342,21 @@ class PlayerModel extends ChangeNotifier {
   }
 
   Future<void> toggleFullscreen() async {
-    fullscreen = !fullscreen;
-    notifyListeners();
-    await system.setFullscreen(fullscreen);
+    if (_fullscreenBusy) return;
+    _fullscreenBusy = true;
+    final next = !fullscreen;
+    try {
+      await system.setFullscreen(next);
+      if (_closed) return;
+      if (mobileFullscreen) {
+        if (next) _portraitBeforeFullscreen = portrait;
+        portrait = next ? false : _portraitBeforeFullscreen;
+      }
+      fullscreen = next;
+      touchControls();
+    } finally {
+      _fullscreenBusy = false;
+    }
   }
 
   /// Esc on the desktop: leaves full screen first, then closes the player.
@@ -281,18 +366,31 @@ class PlayerModel extends ChangeNotifier {
   void remoteSeek(double seconds) {
     if (isLive || seconds == 0) return;
     final now = _now();
-    final chain = _remoteAt != null && now.difference(_remoteAt!) < SkipAccumulator.window && _remoteTotal.isNegative == seconds.isNegative;
+    final chain =
+        _remoteAt != null &&
+        now.difference(_remoteAt!) < SkipAccumulator.window &&
+        _remoteTotal.isNegative == seconds.isNegative;
     _remoteTotal = chain ? _remoteTotal + seconds : seconds;
     _remoteAt = now;
     core.seekBy(seconds);
-    _show('skip', () => skipHud = (side: seconds < 0 ? TouchSide.left : TouchSide.right, label: SkipAccumulator.label(_remoteTotal.round()), id: ++_hudSerial), () => skipHud = null);
+    _show(
+      'skip',
+      () => skipHud = (
+        side: seconds < 0 ? TouchSide.left : TouchSide.right,
+        label: SkipAccumulator.label(_remoteTotal.round()),
+        id: ++_hudSerial,
+      ),
+      () => skipHud = null,
+    );
   }
 
   /// Left/Right on the focused seek bar: moves the target by [seconds]; Select ([scrubEnded]) or a pause in the keys commits it.
   void remoteScrub(double seconds) {
     if (isLive || core.duration <= 0) return;
     if (!scrubbing) scrubBegan();
-    barScrubChanged(((dragScrub?.time ?? core.position) + seconds).clamp(0.0, core.duration));
+    barScrubChanged(
+      ((dragScrub?.time ?? core.position) + seconds).clamp(0.0, core.duration),
+    );
   }
 
   void seekTo(double t) => core.seekTo(t);
@@ -328,10 +426,21 @@ class PlayerModel extends ChangeNotifier {
 
   /// The next channel or episode on the same player: the old position is saved first (PlaybackController.play).
   void replace(PlayRequest r) {
-    if (_closed || (host is LiveChannelHost && !(host as LiveChannelHost).allowReplacement(r))) return;
+    if (_closed ||
+        (host is LiveChannelHost &&
+            !(host as LiveChannelHost).allowReplacement(r))) {
+      return;
+    }
     upNext.cancel();
-    _keeper = _keeperFor(r); // the next episode starts at the speed kept for its series
-    core.play(r.url.toString(), live: r.isLive, start: r.start, speed: _keeper?.speed ?? 1); // saves the old position, so `request` must still be the old one
+    _keeper = _keeperFor(
+      r,
+    ); // the next episode starts at the speed kept for its series
+    core.play(
+      r.url.toString(),
+      live: r.isLive,
+      start: r.start,
+      speed: _keeper?.speed ?? 1,
+    ); // saves the old position, so `request` must still be the old one
     request = r;
     _programmeAt = DateTime.fromMillisecondsSinceEpoch(0);
     _refreshQueues();
@@ -343,7 +452,9 @@ class PlayerModel extends ChangeNotifier {
 
   SeriesPrefsKeeper? _keeperFor(PlayRequest r) {
     final p = r.isLive ? null : host.seriesPrefs(r);
-    return p == null ? null : SeriesPrefsKeeper(prefs: p, save: (v) => host.saveSeriesPrefs(r, v));
+    return p == null
+        ? null
+        : SeriesPrefsKeeper(prefs: p, save: (v) => host.saveSeriesPrefs(r, v));
   }
 
   void _refreshKeeper() => _keeper = _keeperFor(request);
@@ -355,9 +466,13 @@ class PlayerModel extends ChangeNotifier {
     final marks = host.skipMarks(request);
     skipControls = marks == null || isLive
         ? null
-        : SkipControls(marks: marks, save: (m) => host.saveSkipMarks(request, m), onChange: () {
-            if (!_closed) notifyListeners();
-          });
+        : SkipControls(
+            marks: marks,
+            save: (m) => host.saveSkipMarks(request, m),
+            onChange: () {
+              if (!_closed) notifyListeners();
+            },
+          );
   }
 
   /// The skip button was pressed: the intro is jumped over; after the credits the next episode starts, or the picture goes to the end.
@@ -376,9 +491,18 @@ class PlayerModel extends ChangeNotifier {
   }
 
   /// Marks of the series (the menu): where the intro starts and ends and where the credits start.
-  void markIntroStart() => skipControls?.markIntroStart(position: core.position, duration: core.duration);
-  void markIntroEnd() => skipControls?.markIntroEnd(position: core.position, duration: core.duration);
-  void markCredits() => skipControls?.markCredits(position: core.position, duration: core.duration);
+  void markIntroStart() => skipControls?.markIntroStart(
+    position: core.position,
+    duration: core.duration,
+  );
+  void markIntroEnd() => skipControls?.markIntroEnd(
+    position: core.position,
+    duration: core.duration,
+  );
+  void markCredits() => skipControls?.markCredits(
+    position: core.position,
+    duration: core.duration,
+  );
   void forgetSkipMarks() => skipControls?.forget();
 
   // Channels and episodes
@@ -404,7 +528,9 @@ class PlayerModel extends ChangeNotifier {
 
   void _endChanged(bool ended) {
     if (!ended) return upNext.cancel();
-    final next = prefs.autoNextEpisode && !isLive ? host.nextEpisode(request) : null;
+    final next = prefs.autoNextEpisode && !isLive
+        ? host.nextEpisode(request)
+        : null;
     if (next == null) return;
     controls.touch(_now());
     upNext.begin(next, replace);
@@ -418,17 +544,28 @@ class PlayerModel extends ChangeNotifier {
 
   // Subtitles, audio, speed, scale
 
-  void _applySubtitleStyle() => core.engine.setSubtitleStyle(scale: subScale, delay: subDelay);
+  void _applySubtitleStyle() =>
+      core.engine.setSubtitleStyle(scale: subScale, delay: subDelay);
 
-  int get subtitleSelection => core.tracks.where((t) => t.type == 'sub' && t.selected).firstOrNull?.id ?? 0;
-  int get audioSelection => core.tracks.where((t) => t.type == 'audio' && t.selected).firstOrNull?.id ?? 0;
+  int get subtitleSelection =>
+      core.tracks.where((t) => t.type == 'sub' && t.selected).firstOrNull?.id ??
+      0;
+  int get audioSelection =>
+      core.tracks
+          .where((t) => t.type == 'audio' && t.selected)
+          .firstOrNull
+          ?.id ??
+      0;
 
   void selectSubtitle(int id) {
     core.engine.selectSubtitle(id);
     // the next episodes of the series start with the same subtitle language
     if (id == 0) {
       _keeper?.subtitleChosen(off: true);
-    } else if (core.tracks.where((t) => t.type == 'sub' && t.id == id).firstOrNull case final t?) {
+    } else if (core.tracks
+            .where((t) => t.type == 'sub' && t.id == id)
+            .firstOrNull
+        case final t?) {
       _keeper?.subtitleChosen(lang: t.lang, title: t.title);
     }
     notifyListeners();
@@ -456,6 +593,7 @@ class PlayerModel extends ChangeNotifier {
     core.setSpeed(s);
     _keeper?.speedChanged(core.speed);
   }
+
   void setSleep(int minutes) => core.setSleep(minutes);
 
   void setVideoScale(VideoScale s) {
@@ -489,7 +627,12 @@ class PlayerModel extends ChangeNotifier {
   }
 
   Future<void> startPip() async {
-    if (await system.enterPip(aspect: core.engine.aspect, playing: !core.paused)) touchControls();
+    if (await system.enterPip(
+      aspect: core.engine.aspect,
+      playing: !core.paused,
+    )) {
+      touchControls();
+    }
   }
 
   void _pipChanged(bool on) {
@@ -500,7 +643,9 @@ class PlayerModel extends ChangeNotifier {
       _pipTimer?.cancel();
       _pipTimer = Timer(const Duration(milliseconds: 400), () {
         final state = WidgetsBinding.instance.lifecycleState;
-        if (!_closed && state != null && state != AppLifecycleState.resumed) setPlaying(false);
+        if (!_closed && state != null && state != AppLifecycleState.resumed) {
+          setPlaying(false);
+        }
       });
     }
     notifyListeners();
@@ -527,8 +672,18 @@ class PlayerModel extends ChangeNotifier {
 
   void _skipTapped(TouchSide side) {
     final total = _skipper.skip(side, step: prefs.seekStep, now: _now());
-    core.seekBy((side == TouchSide.left ? -prefs.seekStep : prefs.seekStep).toDouble());
-    _show('skip', () => skipHud = (side: side, label: SkipAccumulator.label(total), id: ++_hudSerial), () => skipHud = null);
+    core.seekBy(
+      (side == TouchSide.left ? -prefs.seekStep : prefs.seekStep).toDouble(),
+    );
+    _show(
+      'skip',
+      () => skipHud = (
+        side: side,
+        label: SkipAccumulator.label(total),
+        id: ++_hudSerial,
+      ),
+      () => skipHud = null,
+    );
   }
 
   void scrubBegan() {
@@ -542,7 +697,12 @@ class PlayerModel extends ChangeNotifier {
 
   void scrubChanged(double translation, double width) {
     if (!scrubbing) return;
-    final t = PlayerGestures.scrubTarget(start: _scrubStart, translation: translation, width: width, duration: core.duration);
+    final t = PlayerGestures.scrubTarget(
+      start: _scrubStart,
+      translation: translation,
+      width: width,
+      duration: core.duration,
+    );
     dragScrub = (time: t, delta: t - _scrubStart);
     notifyListeners();
   }
@@ -566,8 +726,12 @@ class PlayerModel extends ChangeNotifier {
   Future<void> levelBegan(TouchSide side) async {
     _levelStart = null;
     if (isTelevision) return; // a TV has no brightness to swipe and the volume belongs to the remote
-    final kind = side == TouchSide.left ? LevelKind.brightness : LevelKind.volume;
-    final v = await (kind == LevelKind.brightness ? system.brightness() : system.volume());
+    final kind = side == TouchSide.left
+        ? LevelKind.brightness
+        : LevelKind.volume;
+    final v = await (kind == LevelKind.brightness
+        ? system.brightness()
+        : system.volume());
     _levelStart = v ?? 0.5;
     levelHud = (kind: kind, value: _levelStart!, id: _hudSerial);
     notifyListeners();
@@ -576,8 +740,14 @@ class PlayerModel extends ChangeNotifier {
   void levelChanged(TouchSide side, double translationY, double height) {
     final start = _levelStart;
     if (start == null) return;
-    final v = PlayerGestures.level(start: start, translationY: translationY, height: height);
-    final kind = side == TouchSide.left ? LevelKind.brightness : LevelKind.volume;
+    final v = PlayerGestures.level(
+      start: start,
+      translationY: translationY,
+      height: height,
+    );
+    final kind = side == TouchSide.left
+        ? LevelKind.brightness
+        : LevelKind.volume;
     _applyLevel(kind, v);
     levelHud = (kind: kind, value: v, id: ++_hudSerial);
     notifyListeners();
@@ -586,9 +756,13 @@ class PlayerModel extends ChangeNotifier {
   /// A long fast flick down closes the player (and the level the drag moved is put back); anything else keeps the new level.
   void levelEnded(TouchSide side, double translationY, double velocityY) {
     final start = _levelStart;
-    final kind = side == TouchSide.left ? LevelKind.brightness : LevelKind.volume;
+    final kind = side == TouchSide.left
+        ? LevelKind.brightness
+        : LevelKind.volume;
     _levelStart = null;
-    if (start != null && PlayerGestures.verticalEnd(translationY, velocityY) == VerticalEnd.dismiss) {
+    if (start != null &&
+        PlayerGestures.verticalEnd(translationY, velocityY) ==
+            VerticalEnd.dismiss) {
       _applyLevel(kind, start);
       levelHud = null;
       close();
@@ -604,14 +778,20 @@ class PlayerModel extends ChangeNotifier {
     });
   }
 
-  void _applyLevel(LevelKind kind, double v) => kind == LevelKind.brightness ? system.setBrightness(v) : system.setVolume(v);
+  void _applyLevel(LevelKind kind, double v) => kind == LevelKind.brightness
+      ? system.setBrightness(v)
+      : system.setVolume(v);
 
   /// The pinch is over: fit -> fill -> stretch by how far it went.
   void pinchEnded(double scale) {
     final next = PlayerGestures.scale(scale, videoScale);
     if (next == videoScale) return;
     setVideoScale(next);
-    _show('toast', () => toast = (scale: next, id: ++_hudSerial), () => toast = null);
+    _show(
+      'toast',
+      () => toast = (scale: next, id: ++_hudSerial),
+      () => toast = null,
+    );
   }
 
   /// Long press: 2x while the finger stays down (movies and episodes only).

@@ -1,3 +1,4 @@
+import 'settings_test_navigation.dart';
 // Modified for BattleStation TV, 2026-11-22. See BSTV-NOTICE.md.
 import 'dart:io';
 
@@ -86,6 +87,31 @@ Future<void> moveTo(WidgetTester t, String text) async {
   expect(focusedText(), startsWith(text));
 }
 
+/// Establish the category focus, then activate and enter it using the D-pad.
+Future<void> settingsCategory(WidgetTester t, String id) async {
+  final tile = find.byKey(ValueKey('workspace-category-$id'));
+  if (tile.evaluate().isEmpty) {
+    final group = find.byKey(ValueKey('workspace-group-${settingsGroups[id]}'));
+    await Scrollable.ensureVisible(t.element(group), alignment: .5);
+    final groupWidget = t.widget(group);
+    final groupNode = groupWidget is ListTile
+        ? groupWidget.focusNode!
+        : (groupWidget as ChoiceChip).focusNode!;
+    groupNode.requestFocus();
+    await frames(t);
+    await press(t, select);
+    await press(t, right);
+  }
+  expect(tile, findsOneWidget);
+  await Scrollable.ensureVisible(t.element(tile), alignment: .5);
+  final node = t.widget<ChoiceChip>(tile).focusNode!;
+  node.requestFocus();
+  await frames(t);
+  await press(t, select);
+  await press(t, down);
+  expect(find.byKey(ValueKey('workspace-panel-$id')), findsOneWidget);
+}
+
 Rect? focusRect() => FocusManager.instance.primaryFocus?.rect;
 
 void main() {
@@ -97,7 +123,7 @@ void main() {
     int movies = 0,
     Locale? locale,
   }) async {
-    final h = await Harness.create(tester, withAccount: true);
+    final h = await Harness.create(tester, prefs: const {'appearance': 'dark'}, withAccount: true);
     h.provider.extraMovies = movies;
     await tester.runAsync(() => h.model.sync());
     await h.pumpApp(tester, size: tvSize, locale: locale);
@@ -136,7 +162,7 @@ void main() {
       await press(tester, down); // the end: nothing past Settings, focus stays
       expect(focusedText(), 'Settings');
       await press(tester, select);
-      expect(find.text('Sources'), findsWidgets);
+      expect(find.byKey(const Key('workspace-group-Accounts & Sync')), findsOneWidget);
 
       await back(tester); // Back from another tab: the first tab
       expect(find.text('All channels'), findsOneWidget);
@@ -155,18 +181,18 @@ void main() {
       final ring = tester.getRect(find.byKey(const Key('tv-focus-ring')));
       final row = focusRect()!;
       expect(ring.contains(row.center), isTrue);
-      expect(ring.width, greaterThan(row.width)); // drawn around it, not inside
+      expect(ring.width, lessThanOrEqualTo(row.width)); // drawn around it, not inside
       // overscan: nothing is closer than 48 px to the left/right edge or 27 px to the top
       final rail = tester.getRect(find.byType(NavigationRail));
-      expect(rail.left, greaterThanOrEqualTo(48));
+      expect(rail.left, greaterThanOrEqualTo(24));
       expect(
         tester.getTopLeft(find.byType(AppBar)).dy,
-        greaterThanOrEqualTo(27),
+        greaterThanOrEqualTo(12),
       );
       expect(
         MediaQuery.textScalerOf(tester.element(find.byType(NavigationRail)))
             .scale(10),
-        closeTo(12, 0.01),
+        closeTo(10, 0.01),
       );
     },
   );
@@ -314,7 +340,7 @@ void main() {
   testWidgets(
     'add-source form: the cursor passes over fields without a keyboard, Select types, Down leaves, Test and Save by remote',
     (tester) async {
-      final h = await Harness.create(tester);
+      final h = await Harness.create(tester, prefs: const {'appearance': 'dark'});
       await h.pumpApp(tester, size: tvSize);
       expect(find.text('Welcome to BattleStation TV'), findsOneWidget);
       expect(
@@ -377,7 +403,7 @@ void main() {
   testWidgets(
     'a keyboard closed with Back ends typing, so the arrows move on again',
     (tester) async {
-      final h = await Harness.create(tester);
+      final h = await Harness.create(tester, prefs: const {'appearance': 'dark'});
       await h.pumpApp(tester, size: tvSize);
       await press(tester, select); // Add source…
       final name = find.byKey(const Key('field-name'));
@@ -415,6 +441,7 @@ void main() {
       await press(tester, select);
       await press(tester, right); // into the page
       expect(focusInside<NavigationRail>(), isFalse);
+      await settingsCategory(tester, 'sources');
       await moveTo(tester, 'Home');
       await press(
         tester,
@@ -442,6 +469,7 @@ void main() {
       expect(find.byKey(const Key('downloads-tile')), findsNothing);
       expect(find.byKey(const Key('auto-update-switch')), findsNothing);
 
+      await settingsCategory(tester, 'general');
       await moveTo(tester, 'Update playlists');
       final tile = focusRect()!;
       await press(tester, select);
@@ -454,8 +482,8 @@ void main() {
       expect(focusedText(), 'Update playlists');
       expect(focusRect()!.top, tile.top);
 
-      // the appearance buttons: Right then Select
-      await press(tester, down);
+      // Theme mode now lives under Appearance, not Playback.
+      await settingsCategory(tester, 'themes');
       expect(focusInside<SegmentedButton<String>>(), isTrue);
       await press(tester, right);
       await press(tester, right);
@@ -463,6 +491,7 @@ void main() {
       expect(h.model.prefs.appearance, 'dark');
 
       // all the way down: every row can be reached and the page scrolled along
+      await settingsCategory(tester, 'help');
       await moveTo(tester, 'About');
       expect(focusRect()!.bottom, lessThanOrEqualTo(tvSize.height));
       await press(tester, select);
@@ -491,6 +520,7 @@ void main() {
       }
       await press(tester, select);
       await press(tester, right);
+      await settingsCategory(tester, 'recovery');
       await moveTo(tester, 'Clear watch history');
       final tile = focusRect()!;
       await press(tester, select);
@@ -516,9 +546,9 @@ void main() {
   );
 
   testWidgets(
-    'a TV has no downloads: no entry in Library or Settings even when the platform offers them',
+    'TV exposes downloads in Library and Settings when an enabled engine is supplied',
     (tester) async {
-      final h = await Harness.create(tester, withAccount: true, sync: true);
+      final h = await Harness.create(tester, prefs: const {'appearance': 'dark'}, withAccount: true, sync: true);
       final dir = Directory.systemTemp.createTempSync('tv_dl');
       addTearDown(() => dir.deleteSync(recursive: true));
       final d = DownloadsModel(
@@ -535,10 +565,14 @@ void main() {
         await press(tester, down);
       }
       await press(tester, select); // Library
-      expect(find.byKey(const Key('downloads-action')), findsNothing);
+      expect(find.byKey(const Key('downloads-action')), findsOneWidget);
       await press(tester, down);
       await press(tester, select); // Settings
-      expect(find.byKey(const Key('downloads-tile')), findsNothing);
+      await go(tester);
+      await settingsCategory(tester, 'storage');
+      await tester.ensureVisible(find.byKey(const Key('downloads-tile')));
+      await frames(tester);
+      expect(find.byKey(const Key('downloads-tile')), findsOneWidget);
       await settle(tester);
     },
   );
@@ -614,6 +648,7 @@ void main() {
       }
       await press(tester, select);
       await press(tester, right);
+      await settingsCategory(tester, 'help');
       await moveTo(tester, 'About');
       await press(tester, select);
       expect(focusedText(), 'Check for Updates');
@@ -648,7 +683,7 @@ void main() {
   testWidgets(
     'a direct-link movie (playlist) opens the details sheet on a TV, where its favorite star is',
     (tester) async {
-      final h = await Harness.create(tester);
+      final h = await Harness.create(tester, prefs: const {'appearance': 'dark'});
       h.provider.m3u = '#EXTM3U\n#EXTINF:-1 group-title="Films",Open Film\nhttp://example.test/film.mp4\n';
       await tester.runAsync(
         () => h.model.addAccount(

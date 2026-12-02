@@ -1,12 +1,14 @@
-import 'package:flutter/material.dart';
 import 'package:iptvmac/app/device.dart';
+import 'package:flutter/material.dart';
 import 'package:iptvmac/app/library_model.dart';
 import 'package:iptvmac/app/watch_progress.dart';
 import 'package:iptvmac/core/models.dart';
 import 'package:iptvmac/l10n/app_localizations.dart';
 import 'package:iptvmac/ui/category_index.dart';
+import 'package:iptvmac/ui/catalog_display.dart';
 import 'package:iptvmac/ui/item_views.dart';
 import 'package:iptvmac/ui/play.dart';
+import 'package:iptvmac/ui/settings_screen.dart';
 import 'package:iptvmac/ui/tv.dart';
 import 'package:iptvmac/ui/widgets.dart';
 import 'package:provider/provider.dart';
@@ -25,7 +27,8 @@ IconData sectionIcon(ItemType t) => switch (t) {
 
 /// One of Live / Movies / Series: search with scopes, category chips, then the list or the poster grid.
 class BrowseScreen extends StatefulWidget {
-  const BrowseScreen({super.key, required this.type});
+  const BrowseScreen({super.key, required this.type, this.fullCatalog = false});
+  final bool fullCatalog;
   final ItemType type;
 
   @override
@@ -53,7 +56,7 @@ class _BrowseScreenState extends State<BrowseScreen> {
     return Scaffold(
       appBar: AppBar(
         title: Text(sectionTitle(l, widget.type)),
-        actions: const [PlaylistMenu()],
+        actions: [if (widget.fullCatalog && widget.type != ItemType.live) CatalogDisplayMenu(type: widget.type, onChanged: () { if (mounted) setState(() {}); }), const PlaylistMenu()],
       ),
       body: Column(
         children: [
@@ -71,7 +74,7 @@ class _BrowseScreenState extends State<BrowseScreen> {
           Expanded(
             child: index
                 ? CategoryIndex(type: widget.type)
-                : ResultsView(type: widget.type, pulling: _pulling),
+                : ResultsView(type: widget.type, pulling: _pulling, fullCatalog: widget.fullCatalog),
           ),
         ],
       ),
@@ -79,7 +82,7 @@ class _BrowseScreenState extends State<BrowseScreen> {
   }
 }
 
-/// Playlist switcher (only with more than one source) and a refresh.
+/// A visible playlist selector even when only one account is saved.
 class PlaylistMenu extends StatelessWidget {
   const PlaylistMenu({super.key});
 
@@ -87,44 +90,65 @@ class PlaylistMenu extends StatelessWidget {
   Widget build(BuildContext context) {
     final m = context.watch<LibraryModel>();
     final l = AppLocalizations.of(context);
-    if (m.accounts.length > 1) {
-      return PopupMenuButton<Object>(
-        tooltip: l.playlistLabel,
-        icon: Icon(m.allPlaylists ? Icons.layers : Icons.layers_outlined),
-        onSelected: (v) => v is Account
-            ? m.selectPlaylist(v)
-            : v == 'refresh'
-            ? m.sync()
-            : m.selectPlaylist(null),
-        itemBuilder: (_) => [
-          CheckedPopupMenuItem<Object>(
-            value: 'all',
-            checked: m.allPlaylists,
-            child: Text(l.playlistAll),
-          ),
-          for (final a in m.accounts)
-            CheckedPopupMenuItem<Object>(
-              value: a,
-              checked: !m.allPlaylists && m.account?.id == a.id,
-              child: Text(a.name),
+    final label = m.allPlaylists ? l.playlistAll : m.account?.name ?? 'Playlists';
+    final wide = MediaQuery.sizeOf(context).width >= 700;
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        IconButton(
+          onPressed: m.syncing || m.accounts.isEmpty ? null : m.sync,
+          icon: const Icon(Icons.refresh),
+          tooltip: l.syncNow,
+        ),
+        PopupMenuButton<Object>(
+          key: const Key('playlist-switcher'),
+          requestFocus: isTelevision ? true : null,
+          initialValue: isTelevision ? (m.allPlaylists ? 'all' : m.account) : null,
+          tooltip: 'Switch or manage playlists: $label',
+          onSelected: (v) {
+            if (v is Account) {
+              m.selectPlaylist(v);
+            } else if (v == 'all') {
+              m.selectPlaylist(null);
+            } else if (v == 'manage') {
+              Navigator.of(context).push(MaterialPageRoute<void>(
+                builder: (_) => const SettingsScreen(section: 'Sources'),
+              ));
+            }
+          },
+          itemBuilder: (_) => [
+            if (m.accounts.length > 1)
+              CheckedPopupMenuItem<Object>(
+                value: 'all', checked: m.allPlaylists, child: Text(l.playlistAll),
+              ),
+            for (final a in m.accounts)
+              CheckedPopupMenuItem<Object>(
+                value: a,
+                checked: !m.allPlaylists && m.account?.id == a.id,
+                child: Text(a.name),
+              ),
+            const PopupMenuDivider(),
+            const PopupMenuItem<Object>(
+              value: 'manage', child: Text('Manage playlists'),
             ),
-          const PopupMenuDivider(),
-          PopupMenuItem<Object>(
-            value: 'refresh',
-            enabled: !m.syncing,
-            child: Text(l.syncNow),
+          ],
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+            child: Row(mainAxisSize: MainAxisSize.min, children: [
+              Icon(m.allPlaylists ? Icons.layers : Icons.layers_outlined),
+              if (wide) ...[
+                const SizedBox(width: 8),
+                ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 150),
+                  child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis),
+                ),
+              ],
+              const Icon(Icons.arrow_drop_down),
+            ]),
           ),
-        ],
-      );
-    }
-    if (isTelevision || MediaQuery.sizeOf(context).width >= 600) {
-      return IconButton(
-        onPressed: m.syncing ? null : m.sync,
-        icon: const Icon(Icons.refresh),
-        tooltip: l.syncNow,
-      );
-    }
-    return const SizedBox.shrink();
+        ),
+      ],
+    );
   }
 }
 
@@ -358,7 +382,8 @@ class _CategoryChipsState extends State<CategoryChips> {
 }
 
 class ResultsView extends StatelessWidget {
-  const ResultsView({super.key, required this.type, required this.pulling});
+  const ResultsView({super.key, required this.type, required this.pulling, this.fullCatalog = false});
+  final bool fullCatalog;
   final ItemType type;
   final ValueNotifier<bool> pulling;
 
@@ -373,6 +398,8 @@ class ResultsView extends StatelessWidget {
         : type == ItemType.series
         ? interface.series
         : interface.live;
+    final catalog = fullCatalog && type != ItemType.live
+        ? currentCatalogDisplay(context, m, type) : null;
     final everywhere =
         m.scope == SearchScope.everywhere && m.searchText.isNotEmpty;
     final Widget body;
@@ -381,7 +408,7 @@ class ResultsView extends StatelessWidget {
           ? Skeleton(posters: type != ItemType.live)
           : _empty(context, m, l);
     } else {
-      final shelf = m.selectedCategory == '__all' && m.searchText.isEmpty
+      final shelf = !fullCatalog && m.selectedCategory == '__all' && m.searchText.isEmpty
           ? m.continueEntries(type)
           : const <ContinueEntry>[];
       body = CustomScrollView(
@@ -391,7 +418,7 @@ class ResultsView extends StatelessWidget {
         // The offset is kept per section and category: coming back from the player (which rotates the phone, so the shell
         // switches between the bottom bar and the rail and rebuilds this screen) or from another tab lands on the same row.
         key: PageStorageKey<String>(
-          'results-${type.name}-${m.selectedCategory}-${m.searchText.isEmpty}',
+          'results-${type.name}-${m.selectedCategory}-${m.searchText.isEmpty}-${catalog?.mode.name ?? presentation}',
         ),
         physics: const AlwaysScrollableScrollPhysics(),
         keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
@@ -402,6 +429,8 @@ class ResultsView extends StatelessWidget {
                 for (final i in results)
                   if (i.type == t) i,
               ])
+          else if (catalog != null)
+            ...catalogSlivers(context, m, results, catalog)
           else if (presentation == 'list' && type != ItemType.live)
             SliverList.builder(
               itemCount: results.length,
@@ -412,11 +441,12 @@ class ResultsView extends StatelessWidget {
                 onTap: () => openItem(context, results[index]),
               ),
             )
-          else if (presentation == 'carousel' && type != ItemType.live)
+          else if (!fullCatalog && m.selectedCategory != '__all' && presentation == 'carousel' && type != ItemType.live)
             SliverToBoxAdapter(
               child: SizedBox(
                 height: 400,
                 child: ListView.builder(
+                  scrollCacheExtent: tvCache(1200),
                   scrollDirection: Axis.horizontal,
                   itemCount: results.length,
                   itemBuilder: (context, index) => SizedBox(
@@ -429,9 +459,9 @@ class ResultsView extends StatelessWidget {
           else if (type == ItemType.live && presentation == 'grid')
             SliverGrid.builder(
               itemCount: results.length,
-              gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
+              gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(
                 maxCrossAxisExtent: 420,
-                mainAxisExtent: 100,
+                mainAxisExtent: 100 + (MediaQuery.textScalerOf(context).scale(100) - 100).clamp(0, 600) * 2,
               ),
               itemBuilder: (context, index) => Card(
                 child: ChannelRow(item: results[index], zapList: results),

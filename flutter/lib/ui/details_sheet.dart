@@ -1,3 +1,7 @@
+import 'package:iptvmac/ui/entertainment_details.dart';
+
+import 'library_actions.dart';
+
 import 'package:flutter/material.dart';
 import 'package:iptvmac/app/device.dart';
 import 'package:iptvmac/app/library_model.dart';
@@ -18,15 +22,20 @@ import 'package:url_launcher/url_launcher.dart';
 
 /// The details of a movie in a bottom sheet: poster, facts, Play and the favorite star. [playing]: opened from the player, where
 /// "Play" would only restart what is already playing, so it is left out.
-Future<void> showItemDetails(BuildContext context, Item item, {bool playing = false}) => showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      useSafeArea: true,
-      constraints: const BoxConstraints(maxWidth: 640),
-      builder: (_) => DetailsSheet(item: item, playing: playing),
-    );
+Future<void> showItemDetails(
+  BuildContext context,
+  Item item, {
+  bool playing = false,
+}) => showModalBottomSheet<void>(
+  context: context,
+  isScrollControlled: true,
+  useSafeArea: true,
+  constraints: const BoxConstraints(maxWidth: 640),
+  builder: (_) => DetailsSheet(item: item, playing: playing),
+);
 
-Future<void> openTrailer(Uri url) => launchUrl(url, mode: LaunchMode.externalApplication);
+Future<void> openTrailer(Uri url) =>
+    launchUrl(url, mode: LaunchMode.externalApplication);
 
 class DetailsSheet extends StatefulWidget {
   const DetailsSheet({super.key, required this.item, this.playing = false});
@@ -84,68 +93,164 @@ class _DetailsSheetState extends State<DetailsSheet> {
     final l = AppLocalizations.of(context);
     final t = Theme.of(context).textTheme;
     final item = widget.item;
-    final info = _info;
+    final info = m.cachedInfo(item) ?? _info;
     final fav = m.isFavorite(item);
     final resumable = m.progress(item) > 0;
     final nav = Navigator.of(context);
     return SingleChildScrollView(
       padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        HeaderStack(
-          poster: SizedBox(width: 112, child: PosterImage(name: item.name, url: artUri(item.icon) ?? info?.posterURL, maxPixel: 480)),
-          text: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Semantics(header: true, child: Text(item.name, style: t.titleLarge?.copyWith(fontWeight: FontWeight.bold))),
-            if (info?.title != null && info!.title!.toLowerCase() != item.name.toLowerCase())
-              Text(info.title!, style: t.bodyMedium?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant)),
-            const SizedBox(height: 8),
-            if (info != null && InfoMetaLine.hasAny(info)) InfoMetaLine(info: info),
-            const SizedBox(height: 6),
-            PlaylistBadge(item: item),
-          ]),
-        ),
-        const SizedBox(height: 20),
-        Wrap(spacing: 10, runSpacing: 10, crossAxisAlignment: WrapCrossAlignment.center, children: [
-          if (!widget.playing)
-            FilledButton.icon(
-              autofocus: isTelevision,
-              icon: const Icon(Icons.play_arrow_rounded),
-              label: Text(resumable ? l.infoResume : l.infoPlay),
-              style: FilledButton.styleFrom(minimumSize: const Size(140, 48)),
-              onPressed: () {
-                final navContext = nav.context; // the sheet's own context is gone once it is popped
-                nav.pop();
-                playItem(navContext, item);
-              },
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          EntertainmentDetails(item: item),
+          HeaderStack(
+            poster: SizedBox(
+              width: 112,
+              child: EntertainmentPoster(
+                item: item,
+                child: PosterImage(
+                  name: item.name,
+                  url: info?.posterURL ?? artUri(item.icon),
+                  maxPixel: 480,
+                ),
+              ),
             ),
-          if (info?.trailerURL != null) IconButton.filledTonal(icon: const Icon(Icons.smart_display_outlined), tooltip: l.infoTrailer, onPressed: () => openTrailer(info!.trailerURL!)),
-          if (m.canDownload(item))
-            DownloadButton(tonal: true, entryKey: DownloadEntry.keyOf(item.accountId, item.type, item.streamId, null), start: (d) => m.downloadMovie(d, item)),
-          FavoriteButton(favorite: fav, tonal: true, autofocus: isTelevision && widget.playing, onPressed: () => m.toggleFavorite(item)),
-        ]),
-        const SizedBox(height: 20),
-        switch (_phase) {
-          _Phase.unavailable => const SizedBox.shrink(),
-          _Phase.loading => Semantics(
+            text: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Semantics(
+                  header: true,
+                  child: Text(
+                    item.name,
+                    style: t.titleLarge?.copyWith(fontWeight: FontWeight.bold),
+                  ),
+                ),
+                if (info?.title != null &&
+                    info!.title!.toLowerCase() != item.name.toLowerCase())
+                  Text(
+                    info.title!,
+                    style: t.bodyMedium?.copyWith(
+                      color: Theme.of(context).colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                const SizedBox(height: 8),
+                if (info != null && InfoMetaLine.hasAny(info))
+                  InfoMetaLine(info: info,showRating:false),
+                const SizedBox(height: 6),
+                PlaylistBadge(item: item),
+              ],
+            ),
+          ),
+          const SizedBox(height: 20),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: Wrap(
+                  spacing: 10,
+                  runSpacing: 10,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    if (!widget.playing)
+                      FilledButton.icon(
+                        autofocus: isTelevision,
+                        icon: const Icon(Icons.play_arrow_rounded),
+                        label: Text(resumable ? l.infoResume : l.infoPlay),
+                        style: FilledButton.styleFrom(
+                          minimumSize: const Size(140, 48),
+                        ),
+                        onPressed: () {
+                          final navContext = nav.context; // the sheet's own context is gone once it is popped
+                          nav.pop();
+                          playItem(navContext, item);
+                        },
+                      ),
+                    if (info?.trailerURL != null)
+                      IconButton.filledTonal(
+                        icon: const Icon(Icons.smart_display_outlined),
+                        tooltip: l.infoTrailer,
+                        onPressed: () => openTrailer(info!.trailerURL!),
+                      ),
+                    if (m.canDownload(item))
+                      DownloadButton(
+                        tonal: true,
+                        entryKey: DownloadEntry.keyOf(
+                          item.accountId,
+                          item.type,
+                          item.streamId,
+                          null,
+                        ),
+                        start: (d) => m.downloadMovie(d, item),
+                      ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 10),
+              FavoriteButton(
+                favorite: fav,
+                tonal: true,
+                autofocus: isTelevision && widget.playing,
+                onPressed: () => m.toggleFavorite(item),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          LibrarySaveActions(item: item),
+          const SizedBox(height: 20),
+          switch (_phase) {
+            _Phase.unavailable => const SizedBox.shrink(),
+            _Phase.loading => Semantics(
               label: l.infoLoading,
-              child: Row(children: [const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)), const SizedBox(width: 12), Text(l.infoLoading)]),
+              child: Row(
+                children: [
+                  const SizedBox(
+                    width: 18,
+                    height: 18,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  ),
+                  const SizedBox(width: 12),
+                  Text(l.infoLoading),
+                ],
+              ),
             ),
-          _Phase.failed => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Row(children: [Icon(Icons.warning_amber_rounded, color: Theme.of(context).colorScheme.error), const SizedBox(width: 8), Expanded(child: Text(l.infoError))]),
-              const SizedBox(height: 4),
-              Text(_error, style: t.bodySmall),
-              const SizedBox(height: 8),
-              OutlinedButton(
+            _Phase.failed => Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Icon(
+                      Icons.warning_amber_rounded,
+                      color: Theme.of(context).colorScheme.error,
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(child: Text(l.infoError)),
+                  ],
+                ),
+                const SizedBox(height: 4),
+                Text(_error, style: t.bodySmall),
+                const SizedBox(height: 8),
+                OutlinedButton(
                   onPressed: () {
                     _attempt++;
                     _load();
                   },
-                  child: Text(l.playerRetry)),
-            ]),
-          _Phase.loaded => info != null && info.hasContent
-              ? InfoFacts(info: info)
-              : Row(children: [const Icon(Icons.info_outline), const SizedBox(width: 8), Expanded(child: Text(l.infoEmpty))]),
-        },
-      ]),
+                  child: Text(l.playerRetry),
+                ),
+              ],
+            ),
+            _Phase.loaded =>
+              info != null && info.hasContent
+                  ? InfoFacts(info: info)
+                  : Row(
+                      children: [
+                        const Icon(Icons.info_outline),
+                        const SizedBox(width: 8),
+                        Expanded(child: Text(l.infoEmpty)),
+                      ],
+                    ),
+          },
+        ],
+      ),
     );
   }
 }

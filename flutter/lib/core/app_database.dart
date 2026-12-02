@@ -11,7 +11,8 @@ class AppDatabase {
   AppDatabase._(this.raw);
 
   /// A fresh in-memory database.
-  factory AppDatabase.memory() => AppDatabase._(_configure(sqlite3.openInMemory(), null));
+  factory AppDatabase.memory() =>
+      AppDatabase._(_configure(sqlite3.openInMemory(), null));
 
   /// Opens (and migrates) the file. Throws a [SqliteException] when it is not a database: see [openRecovering].
   factory AppDatabase.open(String path) {
@@ -31,8 +32,11 @@ class AppDatabase {
     try {
       return (db: AppDatabase.open(path), movedAside: null);
     } on SqliteException catch (e) {
-      if (e.resultCode != 26 && e.resultCode != 11) rethrow; // SQLITE_NOTADB, SQLITE_CORRUPT
-      final aside = '$path.corrupt-${DateTime.now().millisecondsSinceEpoch ~/ 1000}';
+      if (e.resultCode != 26 && e.resultCode != 11) {
+        rethrow; // SQLITE_NOTADB, SQLITE_CORRUPT
+      }
+      final aside =
+          '$path.corrupt-${DateTime.now().millisecondsSinceEpoch ~/ 1000}';
       File(path).renameSync(aside);
       for (final suffix in ['-wal', '-shm']) {
         try {
@@ -64,7 +68,9 @@ class AppDatabase {
   void close() => raw.close();
 
   static Database _configure(Database db, String? path) {
-    db.execute('PRAGMA foreign_keys = ON'); // the cascades (deleting a playlist deletes its items) depend on it
+    db.execute(
+      'PRAGMA foreign_keys = ON',
+    ); // the cascades (deleting a playlist deletes its items) depend on it
     if (path != null) {
       // A WAL file: readers never wait for the long sync write. A second process waits 5 s instead of failing at once.
       db.execute('PRAGMA busy_timeout = 5000');
@@ -104,25 +110,37 @@ class AppDatabase {
     }
   }
 
-  static bool _tableExists(Database db, String name) =>
-      db.select("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?", [name]).isNotEmpty;
+  static bool _tableExists(Database db, String name) => db.select(
+    "SELECT 1 FROM sqlite_master WHERE type='table' AND name=?",
+    [name],
+  ).isNotEmpty;
 
   static bool migrationsCompleted(Database db) {
     if (!_tableExists(db, 'grdb_migrations')) return false;
-    final done = {for (final r in db.select('SELECT identifier FROM grdb_migrations')) r['identifier'] as String};
+    final done = {
+      for (final r in db.select('SELECT identifier FROM grdb_migrations'))
+        r['identifier'] as String,
+    };
     return migrations.every((m) => done.contains(m.$1));
   }
 
   /// Applies the pending migrations, in order, each in its own transaction. [upTo] stops after that migration.
   static void migrate(Database db, {String? upTo}) {
-    db.execute('CREATE TABLE IF NOT EXISTS grdb_migrations (identifier TEXT NOT NULL PRIMARY KEY)');
-    final done = {for (final r in db.select('SELECT identifier FROM grdb_migrations')) r['identifier'] as String};
+    db.execute(
+      'CREATE TABLE IF NOT EXISTS grdb_migrations (identifier TEXT NOT NULL PRIMARY KEY)',
+    );
+    final done = {
+      for (final r in db.select('SELECT identifier FROM grdb_migrations'))
+        r['identifier'] as String,
+    };
     for (final (name, sql) in migrations) {
       if (!done.contains(name)) {
         db.execute('BEGIN');
         try {
           db.execute(sql);
-          db.execute('INSERT INTO grdb_migrations (identifier) VALUES (?)', [name]);
+          db.execute('INSERT INTO grdb_migrations (identifier) VALUES (?)', [
+            name,
+          ]);
           db.execute('COMMIT');
         } catch (_) {
           db.execute('ROLLBACK');
@@ -148,6 +166,11 @@ class AppDatabase {
     ('v6-series-prefs', _v6),
     // Titles the user removed from Continue watching: hidden while their newest resume point is not newer than the removal.
     ('v7-continue-hidden', _v7),
+    ('v8-library-organizer', _v8),
+    (
+      'v9-entertainment-evolution',
+      'CREATE TABLE entertainment_record(kind TEXT NOT NULL,id TEXT NOT NULL,data TEXT NOT NULL,PRIMARY KEY(kind,id));',
+    ),
   ];
 
   static const _v1 = '''
@@ -206,6 +229,23 @@ CREATE TRIGGER "__item_fts_au" AFTER UPDATE OF name ON item WHEN old.name IS NOT
   INSERT INTO item_fts(item_fts, rowid, name) VALUES('delete', old.id, old.name);
   INSERT INTO item_fts(rowid, name) VALUES (new.id, new.name);
 END;
+''';
+
+  static const _v8 = '''
+
+CREATE TABLE library_watchlist(accountId INTEGER NOT NULL REFERENCES account(id) ON DELETE CASCADE,
+ type TEXT NOT NULL CHECK(type IN ('movie','series')),streamId TEXT NOT NULL,added TEXT NOT NULL,PRIMARY KEY(accountId,type,streamId));
+CREATE TABLE library_collection(id TEXT PRIMARY KEY,accountId INTEGER NOT NULL REFERENCES account(id) ON DELETE CASCADE,
+ name TEXT NOT NULL,description TEXT NOT NULL DEFAULT '',artworkKey TEXT,updated TEXT NOT NULL);
+CREATE INDEX library_collection_account ON library_collection(accountId);
+CREATE TABLE library_collection_entry(collectionId TEXT NOT NULL REFERENCES library_collection(id) ON DELETE CASCADE,
+ type TEXT NOT NULL CHECK(type IN ('movie','series')),streamId TEXT NOT NULL,title TEXT NOT NULL,position INTEGER NOT NULL,
+ PRIMARY KEY(collectionId,type,streamId));
+CREATE INDEX library_collection_order ON library_collection_entry(collectionId,position);
+CREATE TABLE library_watched(accountId INTEGER NOT NULL REFERENCES account(id) ON DELETE CASCADE,
+ type TEXT NOT NULL CHECK(type IN ('movie','series')),streamId TEXT NOT NULL,at TEXT NOT NULL,PRIMARY KEY(accountId,type,streamId));
+CREATE TABLE library_franchise_exclusion(accountId INTEGER NOT NULL REFERENCES account(id) ON DELETE CASCADE,
+ groupId TEXT NOT NULL,streamId TEXT NOT NULL,PRIMARY KEY(accountId,groupId,streamId));
 ''';
 
   static const _v7 = '''

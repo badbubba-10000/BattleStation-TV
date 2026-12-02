@@ -17,6 +17,8 @@ class DownloadEntry {
     required this.title,
     required this.ext,
     required this.path,
+    this.destinationUri,
+    this.fileName,
     this.status = DownloadStatus.queued,
     this.bytes = 0,
     this.total = 0,
@@ -38,7 +40,9 @@ class DownloadEntry {
   /// What lists and notifications show.
   final String title;
   final String ext;
-  final String path;
+  String path;
+  final String? destinationUri, fileName;
+  bool get canPause => destinationUri == null;
   DownloadStatus status;
   int bytes, total;
 
@@ -55,7 +59,9 @@ class DownloadEntry {
 
   void sample(DateTime now) {
     final at = _sampleAt;
-    if (status != DownloadStatus.running || at == null || bytes < _sampleBytes) {
+    if (status != DownloadStatus.running ||
+        at == null ||
+        bytes < _sampleBytes) {
       speed = 0;
       _sampleBytes = bytes;
       _sampleAt = status == DownloadStatus.running ? now : null;
@@ -70,36 +76,49 @@ class DownloadEntry {
   }
 
   /// Time left at the current speed; null until a speed is known or when the size is not.
-  Duration? get eta => status == DownloadStatus.running && speed > 0 && total > bytes ? Duration(seconds: ((total - bytes) / speed).ceil()) : null;
+  Duration? get eta =>
+      status == DownloadStatus.running && speed > 0 && total > bytes
+      ? Duration(seconds: ((total - bytes) / speed).ceil())
+      : null;
 
   bool get isEpisode => episodeId != null;
-  bool get active => status == DownloadStatus.queued || status == DownloadStatus.running;
+  bool get active =>
+      status == DownloadStatus.queued || status == DownloadStatus.running;
   double get fraction => total > 0 ? (bytes / total).clamp(0.0, 1.0) : 0;
 
   /// "S01E02" for an episode.
-  String? get label => season == null || number == null ? null : 'S${season.toString().padLeft(2, '0')}E${number.toString().padLeft(2, '0')}';
+  String? get label => season == null || number == null
+      ? null
+      : 'S${season.toString().padLeft(2, '0')}E${number.toString().padLeft(2, '0')}';
 
   /// The same movie or episode: what the download button looks up.
   String get key => keyOf(accountId, type, streamId, episodeId);
-  static String keyOf(int accountId, ItemType type, String streamId, String? episodeId) => '$accountId|${type.name}|$streamId|${episodeId ?? ''}';
+  static String keyOf(
+    int accountId,
+    ItemType type,
+    String streamId,
+    String? episodeId,
+  ) => '$accountId|${type.name}|$streamId|${episodeId ?? ''}';
 
   Map<String, Object?> toJson() => {
-        'id': id,
-        'accountId': accountId,
-        'type': type.name,
-        'streamId': streamId,
-        'episodeId': episodeId,
-        'season': season,
-        'number': number,
-        'episodeTitle': episodeTitle,
-        'title': title,
-        'ext': ext,
-        'path': path,
-        'status': status.name,
-        'bytes': bytes,
-        'total': total,
-        'error': error,
-      };
+    'id': id,
+    'accountId': accountId,
+    'type': type.name,
+    'streamId': streamId,
+    'episodeId': episodeId,
+    'season': season,
+    'number': number,
+    'episodeTitle': episodeTitle,
+    'title': title,
+    'ext': ext,
+    'path': path,
+    'destinationUri': destinationUri,
+    'fileName': fileName,
+    'status': status.name,
+    'bytes': bytes,
+    'total': total,
+    'error': error,
+  };
 
   static DownloadEntry? fromJson(Object? j) {
     if (j is! Map) return null;
@@ -116,6 +135,8 @@ class DownloadEntry {
         title: j['title'] as String,
         ext: j['ext'] as String,
         path: j['path'] as String,
+        destinationUri: j['destinationUri'] as String?,
+        fileName: j['fileName'] as String?,
         status: DownloadStatus.values.byName(j['status'] as String),
         bytes: j['bytes'] as int? ?? 0,
         total: j['total'] as int? ?? 0,

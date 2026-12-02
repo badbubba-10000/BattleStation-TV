@@ -1,6 +1,7 @@
 import 'dart:io' show Platform;
 
 import 'package:flutter/material.dart';
+import 'package:iptvmac/bstv/interface_colors.dart';
 import 'package:flutter_localized_locales/flutter_localized_locales.dart';
 
 import '../app/device.dart';
@@ -23,7 +24,17 @@ import 'player_widgets.dart';
 /// [engineFactory], [system], [prefs] and [clock] are for tests and the lab: the defaults are libmpv, the Android system glue and the
 /// stored settings. The app needs `MediaKit.ensureInitialized()` in main and the generated localizations in its MaterialApp.
 class PlayerScreen extends StatefulWidget {
-  const PlayerScreen({super.key, required this.request, required this.host, this.engineFactory, this.system, this.prefs, this.clock, this.guideBuilder});
+  const PlayerScreen({
+    super.key,
+    required this.request,
+    required this.host,
+    this.engineFactory,
+    this.system,
+    this.prefs,
+    this.clock,
+    this.guideBuilder,
+    this.mobileFullscreen,
+  });
   final Widget Function(BuildContext, PlayerModel, Widget)? guideBuilder;
 
   final PlayRequest request;
@@ -31,13 +42,15 @@ class PlayerScreen extends StatefulWidget {
   final PlaybackEngine Function(PlayerPrefs prefs)? engineFactory;
   final PlayerSystem? system;
   final PlayerPrefs? prefs;
+  final bool? mobileFullscreen;
   final DateTime Function()? clock;
 
   @override
   State<PlayerScreen> createState() => _PlayerScreenState();
 }
 
-class _PlayerScreenState extends State<PlayerScreen> with WidgetsBindingObserver {
+class _PlayerScreenState extends State<PlayerScreen>
+    with WidgetsBindingObserver {
   PlayerModel? _model;
   bool _starting = false;
 
@@ -58,22 +71,52 @@ class _PlayerScreenState extends State<PlayerScreen> with WidgetsBindingObserver
   Future<void> _start(bool phone) async {
     final prefs = widget.prefs ?? await PlayerPrefs.load();
     if (!mounted) return;
-    final engine = widget.engineFactory?.call(prefs) ?? MediaKitEngine(subLang: prefs.subLang, audioLang: prefs.audioLang);
-    final system = widget.system ?? (Platform.isAndroid ? AndroidPlayerSystem() : isDesktop ? DesktopPlayerSystem() : PlayerSystem());
-    await system.enter(lockLandscape: phone);
+    final engine =
+        widget.engineFactory?.call(prefs) ??
+        MediaKitEngine(subLang: prefs.subLang, audioLang: prefs.audioLang);
+    final system =
+        widget.system ??
+        (Platform.isAndroid
+            ? AndroidPlayerSystem()
+            : isDesktop
+            ? DesktopPlayerSystem()
+            : PlayerSystem());
+    // Keep the device's browsing orientation on entry. Rotation only changes
+    // system presentation; the existing engine/model survives metrics changes.
+    await system.enter(lockLandscape: false);
     if (!mounted) {
       engine.dispose();
       await system.exit();
       return;
     }
-    final model = PlayerModel(host: widget.host, request: widget.request, engine: engine, system: system, prefs: prefs, clock: widget.clock ?? DateTime.now, canRotate: phone, guideAvailable: widget.guideBuilder != null && widget.request.isLive);
-    if (widget.request.preview) { model.toggleMute(); model.guideOpen = model.guideAvailable; model.previewMode = true; }
+    final model = PlayerModel(
+      host: widget.host,
+      request: widget.request,
+      engine: engine,
+      system: system,
+      prefs: prefs,
+      clock: widget.clock ?? DateTime.now,
+      canRotate: phone,
+      mobileFullscreen:
+          widget.mobileFullscreen ?? (Platform.isAndroid && !isTelevision),
+      guideAvailable: widget.guideBuilder != null && widget.request.isLive,
+    );
+    model.portrait =
+        !isTelevision &&
+        MediaQuery.sizeOf(context).height > MediaQuery.sizeOf(context).width;
+    if (widget.request.preview) {
+      model.toggleMute();
+      model.guideOpen = model.guideAvailable;
+      model.previewMode = true;
+    }
     setState(() => _model = model);
   }
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.paused || state == AppLifecycleState.hidden) _model?.appPaused(); // saves the position; playback goes on (a desktop window can sit behind another)
+    if (state == AppLifecycleState.paused || state == AppLifecycleState.hidden) {
+      _model?.appPaused(); // saves the position; playback goes on (a desktop window can sit behind another)
+    }
   }
 
   @override
@@ -87,21 +130,43 @@ class _PlayerScreenState extends State<PlayerScreen> with WidgetsBindingObserver
   Widget build(BuildContext context) {
     final model = _model;
     return Theme(
-      data: ThemeData(brightness: Brightness.dark, useMaterial3: true, focusColor: isTelevision ? Colors.white30 : null),
-      child: tvDirectional(context, Localizations.override(
-        context: context,
-        delegates: const [LocaleNamesLocalizationsDelegate()],
-        child: PopScope(
-          canPop: false,
-          onPopInvokedWithResult: (didPop, _) {
-            if (!didPop) model == null ? widget.host.closePlayer() : model.back();
-          },
-          child: Material(
-            color: Colors.black,
-            child: model == null ? const SizedBox.expand() : ListenableBuilder(listenable: model, builder: (_, _) => _PlayerView(model: model, guideBuilder: widget.guideBuilder)),
+      data:
+          (Theme.of(context).extension<InterfaceColorTheme>()?.colors ??
+                  const InterfaceColors())
+              .apply(
+                ThemeData(
+                  brightness: Brightness.dark,
+                  useMaterial3: true,
+                  focusColor: isTelevision ? Colors.white30 : null,
+                ),
+              ),
+      child: tvDirectional(
+        context,
+        Localizations.override(
+          context: context,
+          delegates: const [LocaleNamesLocalizationsDelegate()],
+          child: PopScope(
+            canPop: false,
+            onPopInvokedWithResult: (didPop, _) {
+              if (!didPop) {
+                model == null ? widget.host.closePlayer() : model.back();
+              }
+            },
+            child: Material(
+              color: Colors.black,
+              child: model == null
+                  ? const SizedBox.expand()
+                  : ListenableBuilder(
+                      listenable: model,
+                      builder: (_, _) => _PlayerView(
+                        model: model,
+                        guideBuilder: widget.guideBuilder,
+                      ),
+                    ),
+            ),
           ),
         ),
-      )),
+      ),
     );
   }
 }
@@ -130,7 +195,11 @@ class _PlayerViewState extends State<_PlayerView> {
   }
 
   static const _scrim = BoxDecoration(
-    gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color(0x99000000), Color(0x40000000), Color(0x99000000)]),
+    gradient: LinearGradient(
+      begin: Alignment.topCenter,
+      end: Alignment.bottomCenter,
+      colors: [Color(0x99000000), Color(0x40000000), Color(0x99000000)],
+    ),
   );
 
   @override
@@ -144,48 +213,106 @@ class _PlayerViewState extends State<_PlayerView> {
       VideoScale.fill => BoxFit.cover,
       VideoScale.stretch => BoxFit.fill,
     };
-    final video = KeyedSubtree(key: _videoKey, child: model.core.engine.buildVideo(fit));
+    final video = KeyedSubtree(
+      key: _videoKey,
+      child: model.core.engine.buildVideo(fit),
+    );
     if (model.guideOpen && widget.guideBuilder != null) {
       final guide = widget.guideBuilder!(context, model, video);
-      return isDesktop ? Focus(autofocus: true, skipTraversal: true, onKeyEvent: _desktopKeys.onKey, child: guide) : guide;
+      return isDesktop
+          ? Focus(
+              autofocus: true,
+              skipTraversal: true,
+              onKeyEvent: _desktopKeys.onKey,
+              child: guide,
+            )
+          : guide;
     }
-    final view = Stack(fit: StackFit.expand, children: [
-      video,
-      isDesktop ? PlayerDesktopSurface(model: model) : PlayerGestureSurface(model: model),
-      IgnorePointer(child: AnimatedOpacity(opacity: visible ? 1 : 0, duration: const Duration(milliseconds: 200), child: const DecoratedBox(decoration: _scrim))),
-      if (!pip)
-        SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
-            child: ExcludeFocus(
-              excluding: isTelevision && !visible, // hidden controls take no D-pad focus
-              child: IgnorePointer(
-                ignoring: !visible,
-                child: AnimatedOpacity(
-                  opacity: visible ? 1 : 0,
-                  duration: const Duration(milliseconds: 200),
-                  child: Column(children: [
-                    PlayerTopBar(model: model),
-                    Expanded(child: transport && !model.upNext.isCounting ? Center(child: PlayerTransport(model: model, playFocus: _nodes.play)) : const SizedBox.shrink()),
-                    if (transport && !model.upNext.isCounting) PlayerBottomPanel(model: model, subtitlesFocus: _nodes.subtitles),
-                  ]),
+    final view = Stack(
+      fit: StackFit.expand,
+      children: [
+        video,
+        isDesktop
+            ? PlayerDesktopSurface(model: model)
+            : PlayerGestureSurface(model: model),
+        IgnorePointer(
+          child: AnimatedOpacity(
+            opacity: visible ? 1 : 0,
+            duration: const Duration(milliseconds: 200),
+            child: const DecoratedBox(decoration: _scrim),
+          ),
+        ),
+        if (!pip)
+          SafeArea(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
+              child: ExcludeFocus(
+                excluding:
+                    isTelevision &&
+                    !visible, // hidden controls take no D-pad focus
+                child: IgnorePointer(
+                  ignoring: !visible,
+                  child: AnimatedOpacity(
+                    opacity: visible ? 1 : 0,
+                    duration: const Duration(milliseconds: 200),
+                    child: Column(
+                      children: [
+                        PlayerTopBar(model: model),
+                        Expanded(
+                          child: transport && !model.upNext.isCounting
+                              ? Center(
+                                  child: PlayerTransport(
+                                    model: model,
+                                    playFocus: _nodes.play,
+                                  ),
+                                )
+                              : const SizedBox.shrink(),
+                        ),
+                        if (transport && !model.upNext.isCounting)
+                          PlayerBottomPanel(
+                            model: model,
+                            subtitlesFocus: _nodes.subtitles,
+                          ),
+                      ],
+                    ),
+                  ),
                 ),
               ),
             ),
           ),
-        ),
-      if (!pip) PlayerHud(model: model),
-      if (!visible && model.core.buffering && !model.core.paused) const Center(child: CircularProgressIndicator(color: Colors.white)),
-      if (!pip && !failed) PlayerSkipOffer(model: model, controlsUp: transport),
-      if (!pip && failed) PlayerErrorCard(model: model),
-      if (!pip && model.upNext.isCounting) UpNextCard(model: model),
-    ]);
-    if (isDesktop) return Focus(autofocus: true, skipTraversal: true, onKeyEvent: _desktopKeys.onKey, child: view);
+        if (!pip) PlayerHud(model: model),
+        if (!visible && model.core.buffering && !model.core.paused)
+          const Center(child: CircularProgressIndicator(color: Colors.white)),
+        if (!pip && !failed)
+          PlayerSkipOffer(model: model, controlsUp: transport),
+        if (!pip && failed) PlayerErrorCard(model: model),
+        if (!pip && model.upNext.isCounting) UpNextCard(model: model),
+      ],
+    );
+    if (isDesktop) {
+      return Focus(
+        autofocus: true,
+        skipTraversal: true,
+        onKeyEvent: _desktopKeys.onKey,
+        child: view,
+      );
+    }
     if (!isTelevision) return view;
     // The focus left the player (the controls hid, a card went away): take it back, unless a menu or another screen is on top.
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted && !model.closed && !_nodes.root.hasFocus && (ModalRoute.of(context)?.isCurrent ?? true)) _nodes.root.requestFocus();
+      if (mounted &&
+          !model.closed &&
+          !_nodes.root.hasFocus &&
+          (ModalRoute.of(context)?.isCurrent ?? true)) {
+        _nodes.root.requestFocus();
+      }
     });
-    return Focus(focusNode: _nodes.root, autofocus: true, skipTraversal: true, onKeyEvent: _keys.onKey, child: view);
+    return Focus(
+      focusNode: _nodes.root,
+      autofocus: true,
+      skipTraversal: true,
+      onKeyEvent: _keys.onKey,
+      child: view,
+    );
   }
 }

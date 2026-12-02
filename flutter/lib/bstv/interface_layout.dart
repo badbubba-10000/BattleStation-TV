@@ -1,9 +1,18 @@
 // Interface Revolution configuration, 2026. GPLv3. No identity or private data.
 import 'package:flutter/material.dart';
 
+import 'visual_design.dart';
+
 class InterfaceLayout {
   const InterfaceLayout({
     this.navigation = 'adaptive',
+    this.heroPresentation = 'single',
+    this.design = const VisualDesign(),
+    this.presentation = 'adaptive',
+    this.homeRows = false,
+    this.tvDensity = 'standard',
+    this.focusWidth = 2,
+    this.focusRadius = 8,
     this.movies = 'grid',
     this.series = 'grid',
     this.live = 'list',
@@ -16,6 +25,12 @@ class InterfaceLayout {
     this.hiddenNavigation = const <int>[],
     this.navigationOrder = const <int>[],
   });
+  final bool homeRows;
+  bool get editableHome => homeRows && presentation != 'classic';
+  final VisualDesign design;
+  final String heroPresentation;
+  final String presentation, tvDensity;
+  final double focusWidth, focusRadius;
   final String navigation, movies, series, live;
   final double spacing, radius, scale;
   final bool reducedMotion;
@@ -32,7 +47,16 @@ class InterfaceLayout {
     'television',
   ];
   InterfaceLayout copyWith({
+    VisualDesign? design,
+    String? heroPresentation,
+    String? movies,
+    String? series,
     String? navigation,
+    String? presentation,
+    bool? homeRows,
+    String? tvDensity,
+    double? focusWidth,
+    double? focusRadius,
     double? spacing,
     double? radius,
     double? scale,
@@ -42,9 +66,16 @@ class InterfaceLayout {
     List<int>? hiddenNavigation,
     List<int>? navigationOrder,
   }) => InterfaceLayout(
+    design: design ?? this.design,
+    heroPresentation: heroPresentation ?? this.heroPresentation,
     navigation: navigation ?? this.navigation,
-    movies: movies,
-    series: series,
+    presentation: presentation ?? this.presentation,
+    homeRows: homeRows ?? this.homeRows,
+    tvDensity: tvDensity ?? this.tvDensity,
+    focusWidth: focusWidth ?? this.focusWidth,
+    focusRadius: focusRadius ?? this.focusRadius,
+    movies: movies ?? this.movies,
+    series: series ?? this.series,
     live: live,
     spacing: spacing ?? this.spacing,
     radius: radius ?? this.radius,
@@ -56,7 +87,14 @@ class InterfaceLayout {
     navigationOrder: navigationOrder ?? this.navigationOrder,
   );
   Map<String, Object> toJson() => {
+    'design': design.toJson(),
+    'heroPresentation': heroPresentation,
     'navigation': navigation,
+    'presentation': presentation,
+    if (homeRows) 'homeRows': homeRows,
+    'tvDensity': tvDensity,
+    'focusWidth': focusWidth,
+    'focusRadius': focusRadius,
     'movies': movies,
     'series': series,
     'live': live,
@@ -72,6 +110,13 @@ class InterfaceLayout {
   factory InterfaceLayout.fromJson(Map<String, dynamic> json) {
     if (json.keys.any(
       (k) => !{
+        'presentation',
+        'homeRows',
+        'tvDensity',
+        'focusWidth',
+        'focusRadius',
+        'design',
+        'heroPresentation',
         'navigation',
         'movies',
         'series',
@@ -90,7 +135,16 @@ class InterfaceLayout {
     }
     try {
       final v = InterfaceLayout(
+        design: VisualDesign.fromJson(
+          (json['design'] as Map<String, dynamic>?) ?? {},
+        ),
+        heroPresentation: json['heroPresentation'] ?? 'single',
         navigation: json['navigation'] ?? 'adaptive',
+        presentation: json['presentation'] ?? 'adaptive',
+        homeRows: json['homeRows'] ?? false,
+        tvDensity: json['tvDensity'] ?? 'standard',
+        focusWidth: (json['focusWidth'] as num? ?? 2).toDouble(),
+        focusRadius: (json['focusRadius'] as num? ?? 8).toDouble(),
         movies: json['movies'] ?? 'grid',
         series: json['series'] ?? 'grid',
         live: json['live'] ?? 'list',
@@ -100,11 +154,30 @@ class InterfaceLayout {
         reducedMotion: json['reducedMotion'] ?? false,
         sidebarWidth: (json['sidebarWidth'] as num? ?? 220).toDouble(),
         navDisplay: json['navDisplay'] ?? 'both',
-        hiddenNavigation: (json['hiddenNavigation'] as List<dynamic>? ?? []).cast<int>(),
-        navigationOrder: (json['navigationOrder'] as List<dynamic>? ?? []).cast<int>(),
+        hiddenNavigation: (json['hiddenNavigation'] as List<dynamic>? ?? [])
+            .cast<int>(),
+        navigationOrder: (json['navigationOrder'] as List<dynamic>? ?? [])
+            .cast<int>(),
       );
-      if (!navigationStyles.contains(v.navigation) ||
-          !v.sidebarWidth.isFinite || v.sidebarWidth < 72 || v.sidebarWidth > 360 ||
+      if (!{'single', 'dual', 'carousel'}.contains(v.heroPresentation) ||
+          !{'adaptive', 'classic', 'streaming'}.contains(v.presentation) ||
+          !{
+            'extraCompact',
+            'compact',
+            'standard',
+            'large',
+            'extraLarge',
+          }.contains(v.tvDensity) ||
+          !v.focusWidth.isFinite ||
+          v.focusWidth < 1 ||
+          v.focusWidth > 4 ||
+          !v.focusRadius.isFinite ||
+          v.focusRadius < 0 ||
+          v.focusRadius > 24 ||
+          !navigationStyles.contains(v.navigation) ||
+          !v.sidebarWidth.isFinite ||
+          v.sidebarWidth < 72 ||
+          v.sidebarWidth > 360 ||
           !{'icons', 'text', 'both'}.contains(v.navDisplay) ||
           v.hiddenNavigation.any((i) => i < 0 || i > 10 || i == 9) ||
           v.navigationOrder.any((i) => i < 0 || i > 10) ||
@@ -129,15 +202,20 @@ class InterfaceLayout {
       throw const FormatException('Invalid interface configuration');
     }
   }
-  ThemeData apply(ThemeData base) => base.copyWith(
-    textTheme: base.textTheme.apply(fontSizeFactor: scale),
-    cardTheme: base.cardTheme.copyWith(
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(radius),
+  ThemeData apply(ThemeData base) => design.apply(
+    base.copyWith(
+      textTheme: Typography.material2021().englishLike
+          .merge(base.textTheme)
+          .apply(fontSizeFactor: scale),
+      cardTheme: base.cardTheme.copyWith(
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(radius),
+        ),
       ),
+      visualDensity: spacing <= 10
+          ? VisualDensity.compact
+          : VisualDensity.standard,
     ),
-    visualDensity: spacing <= 10
-        ? VisualDensity.compact
-        : VisualDensity.standard,
+    radius,
   );
 }

@@ -1,3 +1,7 @@
+import 'package:iptvmac/ui/page_notice.dart';
+import 'home_rows.dart';
+
+import 'package:iptvmac/ui/tv.dart';
 // BattleStation TV visual dashboard editor. GPLv3.
 import 'package:flutter/material.dart';
 
@@ -10,6 +14,8 @@ import 'package:iptvmac/core/models.dart';
 
 import 'dashboard.dart';
 import 'dashboard_model.dart';
+import 'dashboard_remote_tools.dart';
+import 'dashboard_sources.dart';
 import 'dashboard_editor_model.dart';
 import 'theme_package.dart';
 
@@ -28,10 +34,14 @@ class _DashboardEditorState extends State<DashboardEditor> {
   final _panels = <String, (String, Widget)>{};
   Widget _panel(DashboardInstance item) {
     final settings = item.toJson()
-      ..removeWhere((key, _) => {'x', 'y', 'width', 'height'}.contains(key));
+      ..removeWhere((key, _) => {'x', 'y', 'width'}.contains(key));
     final signature = settings.toString(), cached = _panels[item.id];
     if (cached != null && cached.$1 == signature) return cached.$2;
-    final panel = DashboardPanel(instance: item, onNavigate: (_) {});
+    final panel = DashboardPanel(
+      instance: item,
+      onNavigate: (_) {},
+      constrainArtwork: true,
+    );
     _panels[item.id] = (signature, panel);
     return panel;
   }
@@ -116,7 +126,7 @@ class _DashboardEditorState extends State<DashboardEditor> {
       });
     } catch (_) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
+        ScaffoldMessenger.of(context).showPageNotice(
           const SnackBar(content: Text('Profile could not be activated.')),
         );
       }
@@ -135,7 +145,7 @@ class _DashboardEditorState extends State<DashboardEditor> {
       if (mounted) Navigator.pop(context);
     } catch (_) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
+      ScaffoldMessenger.of(context).showPageNotice(
         const SnackBar(
           content: Text(
             'Layout could not be saved. Reduce the number or height of widgets.',
@@ -165,7 +175,13 @@ class _DashboardEditorState extends State<DashboardEditor> {
         ],
       ),
     );
-    if (confirmed == true && mounted) editor.reset();
+    if (confirmed == true && mounted)
+      editor.reset(
+        defaults:
+            context.read<LibraryModel>().prefs.bstvTheme.interface.editableHome
+            ? factoryHomeRows(_device)
+            : null,
+      );
   }
 
   Future<void> _configure(DashboardInstance item) async {
@@ -215,10 +231,15 @@ class _DashboardEditorState extends State<DashboardEditor> {
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  TextField(
-                    controller: title,
-                    maxLength: 80,
-                    decoration: const InputDecoration(labelText: 'Title'),
+                  TvEditable(
+                    builder: (_, node, readOnly, done) => TextField(
+                      focusNode: node,
+                      readOnly: readOnly,
+                      onSubmitted: (_) => done(),
+                      controller: title,
+                      maxLength: 80,
+                      decoration: const InputDecoration(labelText: 'Title'),
+                    ),
                   ),
                   if (contentWidget) ...[
                     DropdownButtonFormField<String>(
@@ -264,7 +285,7 @@ class _DashboardEditorState extends State<DashboardEditor> {
                       initialValue: sort,
                       isExpanded: true,
                       decoration: const InputDecoration(labelText: 'Sort'),
-                      items: const [
+                      items: [
                         DropdownMenuItem(
                           value: 'catalog',
                           child: Text('Playlist order'),
@@ -273,8 +294,26 @@ class _DashboardEditorState extends State<DashboardEditor> {
                           value: 'name',
                           child: Text('Name A–Z'),
                         ),
-                        DropdownMenuItem(value: 'random', child: Text('Random picks')),
-                        DropdownMenuItem(value: 'recent', child: Text('Recently imported (local database order)')),
+                        DropdownMenuItem(
+                          value: 'random',
+                          child: Text('Random picks'),
+                        ),
+                        DropdownMenuItem(
+                          value: 'recent',
+                          child: Text(
+                            'Recently imported (local database order)',
+                          ),
+                        ),
+                        if ({
+                          DashboardKind.featured,
+                          DashboardKind.movies,
+                          DashboardKind.series,
+                        }.contains(item.kind))
+                          for (final entry in dashboardSourceLabels.entries)
+                            DropdownMenuItem(
+                              value: entry.key,
+                              child: Text(entry.value),
+                            ),
                       ],
                       onChanged: (v) => update(() => sort = v!),
                     ),
@@ -307,17 +346,32 @@ class _DashboardEditorState extends State<DashboardEditor> {
                           value: 'list',
                           child: Text('Artwork list'),
                         ),
-                        DropdownMenuItem(value: 'carousel', child: Text('Horizontal carousel')),
-                        DropdownMenuItem(value: 'compact', child: Text('Compact cards')), 
+                        DropdownMenuItem(
+                          value: 'carousel',
+                          child: Text('Horizontal carousel'),
+                        ),
+                        DropdownMenuItem(
+                          value: 'compact',
+                          child: Text('Compact cards'),
+                        ),
+                        DropdownMenuItem(
+                          value: 'landscape',
+                          child: Text('Landscape cards'),
+                        ),
                       ],
                       onChanged: (v) => update(() => style = v!),
                     ),
-                  if (item.kind == DashboardKind.movies || item.kind == DashboardKind.series || item.kind == DashboardKind.featured)
+                  if (item.kind == DashboardKind.movies ||
+                      item.kind == DashboardKind.series ||
+                      item.kind == DashboardKind.featured)
                     SwitchListTile(
                       title: const Text('Show source rating when available'),
-                      subtitle: const Text('Uses the connected provider score, not a verified IMDb or Rotten Tomatoes score.'),
+                      subtitle: const Text(
+                        'Uses the connected provider score, not a verified IMDb or Rotten Tomatoes score.',
+                      ),
                       value: showSourceRating,
-                      onChanged: (value) => update(() => showSourceRating = value),
+                      onChanged: (value) =>
+                          update(() => showSourceRating = value),
                     ),
                   Text('Spacing: ${padding.round()}'),
                   Slider(
@@ -782,6 +836,13 @@ class _DashboardEditorState extends State<DashboardEditor> {
                   ? 'Layout preview with your current data. Content actions are disabled while editing.'
                   : editor.collision
                   ? 'Collision feedback: nearby widgets move down to prevent overlap.'
+                  : context
+                        .read<LibraryModel>()
+                        .prefs
+                        .bstvTheme
+                        .interface
+                        .editableHome
+                  ? 'Home rows flow by vertical order. Move to reorder; width/indent and height control row and artwork size. Text grows without clipping. Configure to enable, disable or change content and style.'
                   : 'Drag a widget body to move; use any edge or corner to resize. Alt bypasses snapping. Content actions are disabled in edit mode.',
             ),
             if (_selectedId != null && !_preview)
@@ -804,6 +865,13 @@ class _DashboardEditorState extends State<DashboardEditor> {
                     ],
                   ],
                 ),
+              ),
+            if (!_preview)
+              DashboardRemoteTools(
+                editor: current,
+                selected: _selectedId,
+                onSelected: (id) => setState(() => _selectedId = id),
+                configure: _configure,
               ),
             Expanded(child: _workspace(current)),
           ],

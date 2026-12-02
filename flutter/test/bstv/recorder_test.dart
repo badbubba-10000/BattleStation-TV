@@ -115,4 +115,33 @@ void main() {
       expect(utf8.decode(await output.readAsBytes()), 'keep');
     },
   );
+  test('filesystem limit prevents writing an oversized HLS segment', () async {
+    final engine = StreamRecorder(
+      client: MockClient((request) async => request.url.path.endsWith('.m3u8')
+          ? http.Response('#EXTM3U\n#EXTINF:1,\na.ts\n#EXTINF:1,\nb.ts\n#EXT-X-ENDLIST\n', 200)
+          : http.Response.bytes(ts, 200)),
+      checkSpace: (_) async => 1000000000,
+      maxFileBytes: ts.length,
+    );
+    final output = File('${directory.path}/limited.ts.part');
+    await expectLater(
+      engine.record(Uri.parse('https://fixture.invalid/live.m3u8'), output,
+          DateTime.now().add(const Duration(seconds: 5))),
+      throwsA(isA<RecordingFailure>()),
+    );
+    expect(await output.readAsBytes(), ts);
+    expect(engine.bytes, ts.length);
+  });
+  test('partial recovery checks packet boundaries without modifying media', () async {
+    final valid = File('${directory.path}/valid.ts.part');
+    await valid.writeAsBytes(ts);
+    expect(await StreamRecorder.recoverableBytes(valid), ts.length);
+    expect(await valid.readAsBytes(), ts);
+    final invalid = File('${directory.path}/invalid.ts.part');
+    await invalid.writeAsBytes(List.filled(600, 0));
+    await expectLater(StreamRecorder.recoverableBytes(invalid),
+        throwsA(isA<RecordingFailure>()));
+    expect(await invalid.length(), 600);
+  });
+
 }

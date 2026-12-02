@@ -1,5 +1,12 @@
+import 'package:iptvmac/ui/page_notice.dart';
+import 'package:iptvmac/ui/tv.dart';
+
+import 'interface_colors.dart';
+
 // BattleStation TV, 2026. GPLv3; see BSTV-NOTICE.md.
 import 'dart:io';
+
+import 'package:iptvmac/downloads/download_storage.dart';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
@@ -15,6 +22,7 @@ import 'core_services.dart';
 
 import 'feature_models.dart';
 import 'dvr_service.dart';
+import 'recorder.dart';
 
 class DvrScreen extends StatefulWidget {
   const DvrScreen({super.key});
@@ -28,12 +36,16 @@ class _DvrScreenState extends State<DvrScreen> {
   Future<void> action(Future<void> Function() work) async {
     try {
       await work();
-    } catch (_) {
+    } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
+        ScaffoldMessenger.of(context).showPageNotice(
+          SnackBar(
             content: Text(
-              'Action failed. Check file access, schedule conflicts and stream compatibility.',
+              e is StorageFailure
+                  ? e.message
+                  : e is RecordingFailure
+                  ? e.message
+                  : 'Action failed. Check file access, schedule conflicts and stream compatibility.',
             ),
           ),
         );
@@ -58,348 +70,477 @@ class _DvrScreenState extends State<DvrScreen> {
           newest ? b.start.compareTo(a.start) : a.start.compareTo(b.start),
     );
     final bytes = dvr.jobs.fold<int>(0, (sum, j) => sum + j.bytes);
-    return Column(
-      children: [
-        ConstrainedBox(
-          constraints: const BoxConstraints(maxHeight: 160),
-          child: SingleChildScrollView(
-            child: Padding(
-              padding: const EdgeInsets.all(12),
-              child: Wrap(
-                spacing: 10,
-                runSpacing: 8,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                children: [
-                  Text(
-                    'DVR • ${(bytes / (1024 * 1024)).toStringAsFixed(1)} MB captured',
-                    style: Theme.of(context).textTheme.titleLarge,
-                  ),
-                  FilledButton(
-                    onPressed: () => scheduleDialog(context),
-                    child: const Text('Record / Schedule'),
-                  ),
-                  OutlinedButton.icon(
-                    onPressed: () => action(() async {
-                      final path = await FilePicker.getDirectoryPath();
-                      if (path != null && !path.startsWith('content:')) {
-                        dvr.directory = path;
-                      }
-                    }),
-                    icon: const Icon(Icons.folder),
-                    label: const Text('Recording folder'),
-                  ),
-                  OutlinedButton(
-                    onPressed: () => action(() async {
-                      await Directory(dvr.directory).create(recursive: true);
-                      final free = await dvr.freeSpace(dvr.directory);
-                      if (context.mounted) {
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          SnackBar(
-                            content: Text(
-                              '${(free / (1024 * 1024 * 1024)).toStringAsFixed(2)} GB available • ${(dvr.minimumFreeBytes / (1024 * 1024)).round()} MB reserved',
+    return Material(
+      color: interfaceColor(
+        context,
+        InterfaceColorRole.dvrBackground,
+        Theme.of(context).scaffoldBackgroundColor,
+      ),
+      child: Column(
+        children: [
+          ConstrainedBox(
+            constraints: const BoxConstraints(maxHeight: 160),
+            child: SingleChildScrollView(
+              child: Padding(
+                padding: const EdgeInsets.all(12),
+                child: Wrap(
+                  spacing: 10,
+                  runSpacing: 8,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    Text(
+                      'DVR • ${(bytes / (1024 * 1024)).toStringAsFixed(1)} MB captured',
+                      style: Theme.of(context).textTheme.titleLarge,
+                    ),
+                    FilledButton(
+                      onPressed: () => scheduleDialog(context),
+                      child: const Text('Record / Schedule'),
+                    ),
+                    OutlinedButton.icon(
+                      onPressed: () => action(() async {
+                        final path = await FilePicker.getDirectoryPath();
+                        if (path != null) {
+                          if (path.startsWith('content:')) {
+                            throw const StorageFailure(
+                              'This recorder requires a filesystem folder. Direct SAF DVR recording is not supported yet.',
+                            );
+                          }
+                          await DownloadStorage(
+                            config: File('unused'),
+                            internal: dvr.defaultDirectory,
+                          ).validate(path);
+                          dvr.directory = path;
+                        }
+                      }),
+                      icon: const Icon(Icons.folder),
+                      label: const Text('Recording folder'),
+                    ),
+                    Text('Recording destination: ${dvr.directory}'),
+                    SizedBox(
+                      width: 280,
+                      child: SwitchListTile(
+                        title: const Text('Recording notifications'),
+                        subtitle: const Text('In-app while running'),
+                        value: dvr.recordingNotifications,
+                        onChanged: (v) => dvr.recordingNotifications = v,
+                      ),
+                    ),
+                    TextButton(
+                      onPressed: () => showDialog<void>(
+                        context: context,
+                        builder: (c) => AlertDialog(
+                          title: const Text('Recording activity'),
+                          content: SizedBox(
+                            width: 500,
+                            height: 320,
+                            child: ListView(
+                              children: [
+                                for (final e in dvr.recordingActivity)
+                                  ListTile(
+                                    title: Text(e['title'] as String),
+                                    subtitle: Text(
+                                      "${e['state']} · ${e['time']}",
+                                    ),
+                                  ),
+                                if (dvr.recordingActivity.isEmpty)
+                                  const Text('No recording notifications yet.'),
+                              ],
                             ),
                           ),
-                        );
-                      }
-                    }),
-                    child: const Text('Check storage'),
-                  ),
-                  SizedBox(
-                    width: 200,
-                    child: TextField(
-                      decoration: const InputDecoration(
-                        labelText: 'Search recordings',
-                      ),
-                      onChanged: (v) => setState(() => query = v),
-                    ),
-                  ),
-                  TextButton(
-                    onPressed: () => recordingSettings(context, dvr),
-                    child: const Text('Storage settings'),
-                  ),
-                  DropdownButton<String>(
-                    isExpanded: true,
-                    value: filter,
-                    items: [
-                      const DropdownMenuItem(
-                        value: 'all',
-                        child: Text('All states'),
-                      ),
-                      for (final state in RecordingState.values)
-                        DropdownMenuItem(
-                          value: state.name,
-                          child: Text(state.name),
-                        ),
-                    ],
-                    onChanged: (v) => setState(() => filter = v!),
-                  ),
-                  TextButton(
-                    onPressed: () => setState(() => newest = !newest),
-                    child: Text(newest ? 'Newest first' : 'Oldest first'),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ),
-        ConstrainedBox(
-          constraints: const BoxConstraints(maxHeight: 120),
-          child: SingleChildScrollView(
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  SelectableText(
-                    'Folder: ${dvr.directory}\nKeep BSTV running and device awake. Android background recording is unsupported. Unencrypted MPEG-TS and TS HLS only. No automatic deletion. Unknown provider limits default to one connection.',
-                  ),
-                  for (final rule in dvr.seriesRules)
-                    ListTile(
-                      title: Text('Series rule: ${rule['title']}'),
-                      subtitle: Text(rule['channel']),
-                      trailing: IconButton(
-                        tooltip:
-                            'Remove series rule and cancel its future jobs',
-                        onPressed: () async {
-                          final yes = await showDialog<bool>(
-                            context: context,
-                            builder: (context) => AlertDialog(
-                              title: const Text(
-                                'Remove series rule and cancel future recordings?',
-                              ),
-                              actions: [
-                                TextButton(
-                                  onPressed: () =>
-                                      Navigator.pop(context, false),
-                                  child: const Text('Cancel'),
-                                ),
-                                TextButton(
-                                  onPressed: () => Navigator.pop(context, true),
-                                  child: const Text('Remove'),
-                                ),
-                              ],
-                            ),
-                          );
-                          if (yes == true) dvr.removeSeriesRule(rule['id']);
-                        },
-                        icon: const Icon(Icons.delete_outline),
-                      ),
-                    ),
-                ],
-              ),
-            ),
-          ),
-        ),
-        Expanded(
-          child: jobs.isEmpty
-              ? const Center(
-                  child: Text(
-                    'No recordings match. Schedule from the guide or choose Record / Schedule.',
-                  ),
-                )
-              : ListView.builder(
-                  itemCount: jobs.length,
-                  itemBuilder: (context, index) {
-                    final job = jobs[index];
-                    return Card(
-                      child: Padding(
-                        padding: const EdgeInsets.all(10),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              job.title,
-                              style: Theme.of(context).textTheme.titleMedium,
-                            ),
-                            Text(
-                              '${job.channelName} • ${job.state.name} • ${DateFormat.yMd().add_jm().format(job.start.toLocal())} – ${DateFormat.jm().format(job.end.toLocal())}',
-                            ),
-                            Text(
-                              '${(job.bytes / (1024 * 1024)).toStringAsFixed(2)} MB • ${job.repeat.name} • padding ${job.paddingBefore}/${job.paddingAfter} min',
-                            ),
-                            if (job.state == RecordingState.recording)
-                              LinearProgressIndicator(
-                                value:
-                                    (DateTime.now()
-                                                .difference(job.captureStart)
-                                                .inMilliseconds /
-                                            job.captureEnd
-                                                .difference(job.captureStart)
-                                                .inMilliseconds)
-                                        .clamp(0, 1),
-                              ),
-                            if (job.error != null) Text(job.error!),
-                            if (job.path != null) SelectableText(job.path!),
-                            Wrap(
-                              spacing: 8,
-                              children: [
-                                if (job.state == RecordingState.recording)
-                                  TextButton(
-                                    onPressed: () => dvr.stop(job.id),
-                                    child: const Text('Stop'),
-                                  ),
-                                if (job.state == RecordingState.scheduled) ...[
-                                  TextButton(
-                                    onPressed: () =>
-                                        scheduleDialog(context, existing: job),
-                                    child: const Text('Edit'),
-                                  ),
-                                  TextButton(
-                                    onPressed: () => dvr.cancel(job),
-                                    child: const Text('Cancel schedule'),
-                                  ),
-                                ],
-                                if (job.terminal && job.path != null) ...[
-                                  TextButton(
-                                    onPressed: () => action(() async {
-                                      if (!await File(job.path!).exists()) {
-                                        throw const FileSystemException(
-                                          'Recording missing',
-                                        );
-                                      }
-                                      if (context.mounted) {
-                                        await openPlayer(
-                                          context,
-                                          PlayRequest(
-                                            title: job.title,
-                                            url: Uri.file(job.path!),
-                                            isLive: false,
-                                          ),
-                                        );
-                                      }
-                                    }),
-                                    child: const Text('Play'),
-                                  ),
-                                  TextButton(
-                                    onPressed: () => action(() async {
-                                      final name = TextEditingController(
-                                        text: File(job.path!)
-                                            .uri
-                                            .pathSegments
-                                            .last,
-                                      );
-                                      final accepted = await showDialog<bool>(
-                                        context: context,
-                                        builder: (context) => AlertDialog(
-                                          title: const Text(
-                                            'Rename recording file',
-                                          ),
-                                          content: TextField(controller: name),
-                                          actions: [
-                                            TextButton(
-                                              onPressed: () =>
-                                                  Navigator.pop(context, false),
-                                              child: const Text('Cancel'),
-                                            ),
-                                            TextButton(
-                                              onPressed: () =>
-                                                  Navigator.pop(context, true),
-                                              child: const Text('Rename'),
-                                            ),
-                                          ],
-                                        ),
-                                      );
-                                      final text = name.text.trim();
-                                      name.dispose();
-                                      if (accepted == true &&
-                                          text.isNotEmpty &&
-                                          !RegExp(r'[<>:"/\\|?*]')
-                                              .hasMatch(text) &&
-                                          text != '.' &&
-                                          text != '..') {
-                                        await dvr.move(
-                                          job,
-                                          '${File(job.path!).parent.path}/$text',
-                                        );
-                                      }
-                                    }),
-                                    child: const Text('Rename'),
-                                  ),
-                                  TextButton(
-                                    onPressed: () => action(() async {
-                                      final folder =
-                                          await FilePicker.getDirectoryPath();
-                                      if (folder != null &&
-                                          !folder.startsWith('content:')) {
-                                        await dvr.move(
-                                          job,
-                                          '$folder/${File(job.path!).uri.pathSegments.last}',
-                                        );
-                                      }
-                                    }),
-                                    child: const Text('Move'),
-                                  ),
-                                  if (Platform.isWindows)
-                                    TextButton(
-                                      onPressed: () => launchUrl(
-                                        Uri.directory(
-                                          File(job.path!).parent.path,
-                                        ),
-                                      ),
-                                      child: const Text('Open folder'),
-                                    ),
-                                ],
-                                if (job.terminal &&
-                                    job.end.isAfter(DateTime.now()))
-                                  TextButton(
-                                    onPressed: () => action(() async {
-                                      dvr.schedule(
-                                        RecordingJob(
-                                          id: featureId(),
-                                          accountId: job.accountId,
-                                          channelKey: job.channelKey,
-                                          channelName: job.channelName,
-                                          title: job.title,
-                                          start: DateTime.now(),
-                                          end: job.end,
-                                          directory: dvr.directory,
-                                        ),
-                                      );
-                                    }),
-                                    child: const Text('Retry remaining'),
-                                  ),
-                                if (job.terminal)
-                                  TextButton(
-                                    onPressed: () => action(() async {
-                                      final yes = await showDialog<bool>(
-                                        context: context,
-                                        builder: (context) => AlertDialog(
-                                          title: const Text(
-                                            'Delete recording and its file?',
-                                          ),
-                                          content: const Text(
-                                            'This permanently removes the captured media, including a partial file if present.',
-                                          ),
-                                          actions: [
-                                            TextButton(
-                                              onPressed: () =>
-                                                  Navigator.pop(context, false),
-                                              child: const Text('Cancel'),
-                                            ),
-                                            TextButton(
-                                              onPressed: () =>
-                                                  Navigator.pop(context, true),
-                                              child: const Text('Delete'),
-                                            ),
-                                          ],
-                                        ),
-                                      );
-                                      if (yes == true) {
-                                        await dvr.delete(job, deleteFile: true);
-                                      }
-                                    }),
-                                    child: const Text('Delete'),
-                                  ),
-                              ],
+                          actions: [
+                            TextButton(
+                              onPressed: () => Navigator.pop(c),
+                              child: const Text('Close'),
                             ),
                           ],
                         ),
                       ),
-                    );
-                  },
+                      child: const Text('Recording activity'),
+                    ),
+
+                    OutlinedButton(
+                      onPressed: () => action(() async {
+                        if (!await Directory(dvr.directory).exists()) {
+                          throw const StorageFailure(
+                            'Selected storage is disconnected or missing',
+                          );
+                        }
+                        final free = await dvr.freeSpace(dvr.directory);
+                        if (context.mounted) {
+                          ScaffoldMessenger.of(context).showPageNotice(
+                            SnackBar(
+                              content: Text(
+                                '${(free / (1024 * 1024 * 1024)).toStringAsFixed(2)} GB available • ${(dvr.minimumFreeBytes / (1024 * 1024)).round()} MB reserved',
+                              ),
+                            ),
+                          );
+                        }
+                      }),
+                      child: const Text('Check storage'),
+                    ),
+                    SizedBox(
+                      width: 200,
+                      child: TvEditable(
+                        builder: (_, node, readOnly, done) => TextField(
+                          focusNode: node,
+                          readOnly: readOnly,
+                          onSubmitted: (_) => done(),
+                          decoration: const InputDecoration(
+                            labelText: 'Search recordings',
+                          ),
+                          onChanged: (v) => setState(() => query = v),
+                        ),
+                      ),
+                    ),
+                    TextButton(
+                      onPressed: () => recordingSettings(context, dvr),
+                      child: const Text('Storage settings'),
+                    ),
+                    DropdownButton<String>(
+                      isExpanded: true,
+                      value: filter,
+                      items: [
+                        const DropdownMenuItem(
+                          value: 'all',
+                          child: Text('All states'),
+                        ),
+                        for (final state in RecordingState.values)
+                          DropdownMenuItem(
+                            value: state.name,
+                            child: Text(state.name),
+                          ),
+                      ],
+                      onChanged: (v) => setState(() => filter = v!),
+                    ),
+                    TextButton(
+                      onPressed: () => setState(() => newest = !newest),
+                      child: Text(newest ? 'Newest first' : 'Oldest first'),
+                    ),
+                  ],
                 ),
-        ),
-      ],
+              ),
+            ),
+          ),
+          ConstrainedBox(
+            constraints: const BoxConstraints(maxHeight: 120),
+            child: SingleChildScrollView(
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    SelectableText(
+                      'Folder: ${dvr.directory}\nKeep BSTV running and device awake. Android background recording is unsupported. Unencrypted MPEG-TS and TS HLS only. No automatic deletion. Unknown provider limits default to one connection.',
+                    ),
+                    for (final rule in dvr.seriesRules)
+                      ListTile(
+                        title: Text('Series rule: ${rule['title']}'),
+                        subtitle: Text(rule['channel']),
+                        trailing: IconButton(
+                          tooltip:
+                              'Remove series rule and cancel its future jobs',
+                          onPressed: () async {
+                            final yes = await showDialog<bool>(
+                              context: context,
+                              builder: (context) => AlertDialog(
+                                title: const Text(
+                                  'Remove series rule and cancel future recordings?',
+                                ),
+                                actions: [
+                                  TextButton(
+                                    onPressed: () =>
+                                        Navigator.pop(context, false),
+                                    child: const Text('Cancel'),
+                                  ),
+                                  TextButton(
+                                    onPressed: () =>
+                                        Navigator.pop(context, true),
+                                    child: const Text('Remove'),
+                                  ),
+                                ],
+                              ),
+                            );
+                            if (yes == true) dvr.removeSeriesRule(rule['id']);
+                          },
+                          icon: const Icon(Icons.delete_outline),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+          Expanded(
+            child: jobs.isEmpty
+                ? const Center(
+                    child: Text(
+                      'No recordings match. Schedule from the guide or choose Record / Schedule.',
+                    ),
+                  )
+                : ListView.builder(
+                    scrollCacheExtent: tvCache(1600),
+                    itemCount: jobs.length,
+                    itemBuilder: (context, index) {
+                      final job = jobs[index];
+                      return Card(
+                        child: Padding(
+                          padding: const EdgeInsets.all(10),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                job.title,
+                                style: Theme.of(context).textTheme.titleMedium,
+                              ),
+                              Text(
+                                '${job.channelName} • ${job.state.name} • ${DateFormat.yMd().add_jm().format(job.start.toLocal())} – ${DateFormat.jm().format(job.end.toLocal())}',
+                              ),
+                              Text(
+                                '${(job.bytes / (1024 * 1024)).toStringAsFixed(2)} MB • ${job.repeat.name} • padding ${job.paddingBefore}/${job.paddingAfter} min',
+                              ),
+                              if (job.state == RecordingState.recording)
+                                LinearProgressIndicator(
+                                  value:
+                                      (DateTime.now()
+                                                  .difference(job.captureStart)
+                                                  .inMilliseconds /
+                                              job.captureEnd
+                                                  .difference(job.captureStart)
+                                                  .inMilliseconds)
+                                          .clamp(0, 1),
+                                ),
+                              if (job.error != null) Text(job.error!),
+                              if (job.path != null) SelectableText(job.path!),
+                              Wrap(
+                                spacing: 8,
+                                children: [
+                                  if (job.state == RecordingState.recording)
+                                    TextButton(
+                                      onPressed: () => dvr.stop(job.id),
+                                      child: const Text('Stop'),
+                                    ),
+                                  if (job.state ==
+                                      RecordingState.scheduled) ...[
+                                    TextButton(
+                                      onPressed: () => scheduleDialog(
+                                        context,
+                                        existing: job,
+                                      ),
+                                      child: const Text('Edit'),
+                                    ),
+                                    TextButton(
+                                      onPressed: () => dvr.cancel(job),
+                                      child: const Text('Cancel schedule'),
+                                    ),
+                                  ],
+                                  if (job.terminal && job.path != null) ...[
+                                    if (job.path!.endsWith(
+                                      '-${job.id}.ts.part',
+                                    ))
+                                      TextButton(
+                                        onPressed: () => action(() async {
+                                          final yes = await showDialog<bool>(
+                                            context: context,
+                                            builder: (c) => AlertDialog(
+                                              title: const Text(
+                                                'Recover partial recording?',
+                                              ),
+                                              content: const Text(
+                                                'Keep captured media as a playable TS file. Missing programme content cannot be restored. Recovery needs enough free storage for a verified copy.',
+                                              ),
+                                              actions: [
+                                                TextButton(
+                                                  onPressed: () =>
+                                                      Navigator.pop(c, false),
+                                                  child: const Text('Cancel'),
+                                                ),
+                                                FilledButton(
+                                                  onPressed: () =>
+                                                      Navigator.pop(c, true),
+                                                  child: const Text('Recover'),
+                                                ),
+                                              ],
+                                            ),
+                                          );
+                                          if (yes == true) {
+                                            await dvr.recoverPartial(job);
+                                          }
+                                        }),
+                                        child: const Text('Recover partial'),
+                                      ),
+                                    TextButton(
+                                      onPressed: () => action(() async {
+                                        if (!await File(job.path!).exists()) {
+                                          throw const FileSystemException(
+                                            'Recording missing',
+                                          );
+                                        }
+                                        if (context.mounted) {
+                                          await openPlayer(
+                                            context,
+                                            PlayRequest(
+                                              title: job.title,
+                                              url: Uri.file(job.path!),
+                                              isLive: false,
+                                            ),
+                                          );
+                                        }
+                                      }),
+                                      child: const Text('Play'),
+                                    ),
+                                    TextButton(
+                                      onPressed: () => action(() async {
+                                        final name = TextEditingController(
+                                          text: File(job.path!)
+                                              .uri
+                                              .pathSegments
+                                              .last,
+                                        );
+                                        final accepted = await showDialog<bool>(
+                                          context: context,
+                                          builder: (context) => AlertDialog(
+                                            title: const Text(
+                                              'Rename recording file',
+                                            ),
+                                            content: TvEditable(
+                                              builder:
+                                                  (_, node, readOnly, done) =>
+                                                      TextField(
+                                                        focusNode: node,
+                                                        readOnly: readOnly,
+                                                        onSubmitted: (_) =>
+                                                            done(),
+                                                        controller: name,
+                                                      ),
+                                            ),
+                                            actions: [
+                                              TextButton(
+                                                onPressed: () => Navigator.pop(
+                                                  context,
+                                                  false,
+                                                ),
+                                                child: const Text('Cancel'),
+                                              ),
+                                              TextButton(
+                                                onPressed: () => Navigator.pop(
+                                                  context,
+                                                  true,
+                                                ),
+                                                child: const Text('Rename'),
+                                              ),
+                                            ],
+                                          ),
+                                        );
+                                        final text = name.text.trim();
+                                        name.dispose();
+                                        if (accepted == true &&
+                                            text.isNotEmpty &&
+                                            !RegExp(r'[<>:"/\\|?*]')
+                                                .hasMatch(text) &&
+                                            text != '.' &&
+                                            text != '..') {
+                                          await dvr.move(
+                                            job,
+                                            '${File(job.path!).parent.path}/$text',
+                                          );
+                                        }
+                                      }),
+                                      child: const Text('Rename'),
+                                    ),
+                                    TextButton(
+                                      onPressed: () => action(() async {
+                                        final folder =
+                                            await FilePicker.getDirectoryPath();
+                                        if (folder != null &&
+                                            !folder.startsWith('content:')) {
+                                          await dvr.move(
+                                            job,
+                                            '$folder/${File(job.path!).uri.pathSegments.last}',
+                                          );
+                                        }
+                                      }),
+                                      child: const Text('Move'),
+                                    ),
+                                    if ((Platform.isWindows ||
+                                        Platform.isLinux))
+                                      TextButton(
+                                        onPressed: () => launchUrl(
+                                          Uri.directory(
+                                            File(job.path!).parent.path,
+                                          ),
+                                        ),
+                                        child: const Text('Open folder'),
+                                      ),
+                                  ],
+                                  if (job.terminal &&
+                                      job.end.isAfter(DateTime.now()))
+                                    TextButton(
+                                      onPressed: () => action(() async {
+                                        dvr.schedule(
+                                          RecordingJob(
+                                            id: featureId(),
+                                            accountId: job.accountId,
+                                            channelKey: job.channelKey,
+                                            channelName: job.channelName,
+                                            title: job.title,
+                                            start: DateTime.now(),
+                                            end: job.end,
+                                            directory: dvr.directory,
+                                          ),
+                                        );
+                                      }),
+                                      child: const Text('Retry remaining'),
+                                    ),
+                                  if (job.terminal)
+                                    TextButton(
+                                      onPressed: () => action(() async {
+                                        final yes = await showDialog<bool>(
+                                          context: context,
+                                          builder: (context) => AlertDialog(
+                                            title: const Text(
+                                              'Delete recording and its file?',
+                                            ),
+                                            content: const Text(
+                                              'This permanently removes the captured media, including a partial file if present.',
+                                            ),
+                                            actions: [
+                                              TextButton(
+                                                onPressed: () => Navigator.pop(
+                                                  context,
+                                                  false,
+                                                ),
+                                                child: const Text('Cancel'),
+                                              ),
+                                              TextButton(
+                                                onPressed: () => Navigator.pop(
+                                                  context,
+                                                  true,
+                                                ),
+                                                child: const Text('Delete'),
+                                              ),
+                                            ],
+                                          ),
+                                        );
+                                        if (yes == true) {
+                                          await dvr.delete(
+                                            job,
+                                            deleteFile: true,
+                                          );
+                                        }
+                                      }),
+                                      child: const Text('Delete'),
+                                    ),
+                                ],
+                              ),
+                            ],
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+          ),
+        ],
+      ),
     );
   }
 }
@@ -421,18 +562,28 @@ Future<void> recordingSettings(BuildContext context, DvrService dvr) async {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                TextField(
-                  controller: reserve,
-                  keyboardType: TextInputType.number,
-                  decoration: const InputDecoration(
-                    labelText: 'Minimum free space (MB, at least 64)',
+                TvEditable(
+                  builder: (_, node, readOnly, done) => TextField(
+                    focusNode: node,
+                    readOnly: readOnly,
+                    onSubmitted: (_) => done(),
+                    controller: reserve,
+                    keyboardType: TextInputType.number,
+                    decoration: const InputDecoration(
+                      labelText: 'Minimum free space (MB, at least 64)',
+                    ),
                   ),
                 ),
-                TextField(
-                  controller: pattern,
-                  decoration: const InputDecoration(
-                    labelText: 'Filename pattern',
-                    helperText: '{title}, {channel}, {date} • unique ID always appended',
+                TvEditable(
+                  builder: (_, node, readOnly, done) => TextField(
+                    focusNode: node,
+                    readOnly: readOnly,
+                    onSubmitted: (_) => done(),
+                    controller: pattern,
+                    decoration: const InputDecoration(
+                      labelText: 'Filename pattern',
+                      helperText: '{title}, {channel}, {date} • unique ID always appended',
+                    ),
                   ),
                 ),
                 const Text(
@@ -496,21 +647,27 @@ Future<void> scheduleDialog(
     ),
   );
   if (channels.isEmpty) {
-    ScaffoldMessenger.of(
-      context,
-    ).showSnackBar(const SnackBar(content: Text('Add a live playlist first')));
+    ScaffoldMessenger.of(context).showPageNotice(
+      const SnackBar(content: Text('Add a live playlist first')),
+    );
     return;
   }
   await showDialog<void>(
     context: context,
     builder: (_) => _ScheduleDialog(
-      channels: channels, existing: existing, selectedChannel: selectedChannel,
+      channels: channels,
+      existing: existing,
+      selectedChannel: selectedChannel,
     ),
   );
 }
 
 class _ScheduleDialog extends StatefulWidget {
-  const _ScheduleDialog({required this.channels, this.existing, this.selectedChannel});
+  const _ScheduleDialog({
+    required this.channels,
+    this.existing,
+    this.selectedChannel,
+  });
   final List<Item> channels;
   final RecordingJob? existing;
   final Item? selectedChannel;
@@ -531,7 +688,14 @@ class _ScheduleDialogState extends State<_ScheduleDialog> {
     final job = widget.existing;
     channel =
         widget.channels
-            .where((c) => channelKey(c) == (job?.channelKey ?? (widget.selectedChannel == null ? null : channelKey(widget.selectedChannel!))))
+            .where(
+              (c) =>
+                  channelKey(c) ==
+                  (job?.channelKey ??
+                      (widget.selectedChannel == null
+                          ? null
+                          : channelKey(widget.selectedChannel!))),
+            )
             .firstOrNull ??
         widget.channels.first;
     start = job?.start.toLocal() ?? DateTime.now();
@@ -601,9 +765,14 @@ class _ScheduleDialogState extends State<_ScheduleDialog> {
                   .take(100),
               onSelected: (c) => channel = c,
             ),
-            TextField(
-              controller: title,
-              decoration: const InputDecoration(labelText: 'Recording title'),
+            TvEditable(
+              builder: (_, node, readOnly, done) => TextField(
+                focusNode: node,
+                readOnly: readOnly,
+                onSubmitted: (_) => done(),
+                controller: title,
+                decoration: const InputDecoration(labelText: 'Recording title'),
+              ),
             ),
             ListTile(
               title: const Text('Start'),

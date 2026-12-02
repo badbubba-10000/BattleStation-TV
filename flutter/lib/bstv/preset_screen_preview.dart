@@ -1,3 +1,4 @@
+import 'background_scene.dart';
 // Shared safe multi-screen preset preview, 2026. GPLv3.
 import 'package:flutter/material.dart';
 
@@ -22,26 +23,27 @@ class _PresetScreenPreviewState extends State<PresetScreenPreview> {
   String device = 'Desktop';
   @override
   Widget build(BuildContext context) {
-    final layout = widget.preset.buildTheme().interface;
+    final theme = widget.preset.buildTheme();
+    final layout = theme.interface;
     final variant = device == 'Phone'
         ? DashboardDevice.phone
         : device == 'Tablet'
         ? DashboardDevice.tablet
         : DashboardDevice.desktop;
     return Theme(
-      data: layout.apply(
+      data: theme.colors.apply(layout.apply(
         ThemeData(
           colorScheme: ColorScheme.fromSeed(
             seedColor: Color(widget.preset.accent),
             brightness: Brightness.dark,
           ),
         ),
-      ),
+      )),
       child: DefaultTabController(
         length: 5,
         child: Scaffold(
           appBar: AppBar(
-            title: Text('${BstvIdentity.name} • ${widget.preset.name}'),
+            title: Text('${BstvIdentity.name} • ${widget.preset.displayName}'),
             actions: [
               TextButton(
                 onPressed: () => Navigator.pop(context),
@@ -104,7 +106,9 @@ class _PresetScreenPreviewState extends State<PresetScreenPreview> {
                           ? 800
                           : 1200,
                     ),
-                    child: TabBarView(
+                    child: Stack(fit: StackFit.expand, children: [
+                      if (theme.backgrounds.scopes['global'] case final style?) BackgroundScene(style: style),
+                      TabBarView(
                       children: [
                         SingleChildScrollView(
                           child: BstvPresetMiniature(
@@ -150,6 +154,7 @@ class _PresetScreenPreviewState extends State<PresetScreenPreview> {
                         ),
                       ],
                     ),
+                    ]),
                   ),
                 ),
               ),

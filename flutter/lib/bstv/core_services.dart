@@ -1,3 +1,7 @@
+import 'dart:io';
+
+import 'background_assets.dart';
+
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
@@ -21,6 +25,11 @@ class CoreServices extends ChangeNotifier {
     dvr.addListener(notifyListeners);
   }
   final FeatureStore store;
+  late final backgroundAssets = BackgroundAssets(
+    store.path == ':memory:'
+        ? null
+        : Directory('${File(store.path).parent.path}/Backgrounds'),
+  );
   final GuideService guide;
   final DvrService dvr;
   String? storageWarning;

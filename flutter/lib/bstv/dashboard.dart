@@ -1,3 +1,7 @@
+import 'package:iptvmac/ui/entertainment_details.dart';
+
+import 'dart:math' as math;
+
 // BattleStation TV modifications, 2026. Distributed under upstream GPLv3.
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
@@ -11,7 +15,12 @@ import 'package:iptvmac/ui/artwork.dart';
 import 'package:iptvmac/ui/play.dart';
 
 import 'dashboard_model.dart';
+
+import 'package:iptvmac/ui/home_sections.dart';
+
+import 'dashboard_sources.dart';
 import 'identity.dart';
+import 'interface_colors.dart';
 import 'tokens.dart';
 import 'core_services.dart';
 
@@ -25,23 +34,68 @@ class BstvDashboard extends StatelessWidget {
     return LayoutBuilder(
       builder: (context, constraints) {
         final theme = model.prefs.bstvTheme;
-        final layout = theme.layoutFor(dashboardDevice(constraints.maxWidth));
+        final hasBackground =
+            !MediaQuery.highContrastOf(context) &&
+            theme.backgrounds.resolve(
+                  model.prefs
+                      .effectiveLayout(MediaQuery.sizeOf(context).shortestSide)
+                      .name,
+                  'home',
+                ) !=
+                null;
+        final canvasColors = MediaQuery.highContrastOf(context)
+            ? const InterfaceColors()
+            : theme.colors;
+        final layout = theme.layoutFor(
+          model.prefs.dashboardLayoutDevice(
+            constraints.maxWidth,
+            MediaQuery.sizeOf(context).shortestSide,
+          ),
+        );
         return RefreshIndicator(
           onRefresh: model.sync,
-          child: ListView(
-            padding: EdgeInsets.all(theme.interface.spacing),
-            children: [
-              Text(
-                BstvIdentity.tagline,
-                style: Theme.of(context).textTheme.titleMedium,
-              ),
-              const SizedBox(height: 16),
-              if (!layout.widgets.any((w) => w.visible))
-                const Text(
-                  'All dashboard widgets are hidden. Open Customize to show them.',
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              color: hasBackground
+                  ? Colors.transparent
+                  : canvasColors.current(
+                      InterfaceColorRole.dashboardBackground,
+                      Theme.of(context),
+                    ),
+              gradient: hasBackground || MediaQuery.highContrastOf(context)
+                  ? null
+                  : canvasColors.gradients['dashboardBackground']?.render(),
+            ),
+            child: ListView(
+              padding: EdgeInsets.all(theme.interface.spacing),
+              children: [
+                Text(
+                  BstvIdentity.tagline,
+                  style: Theme.of(context).textTheme.titleMedium,
                 ),
-              DashboardCanvas(layout: layout, onNavigate: onNavigate),
-            ],
+                const SizedBox(height: 16),
+                if (!layout.widgets.any((w) => w.visible))
+                  const Text(
+                    'All dashboard widgets are hidden. Open Settings → Dashboard to show them.',
+                  ),
+                if (constraints.maxWidth < 900)
+                  for (final instance
+                      in ([...layout.widgets.where((w) => w.visible)]
+                        ..sort((a, b) {
+                          final row = a.y.compareTo(b.y);
+                          return row != 0 ? row : a.x.compareTo(b.x);
+                        })))
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 12),
+                      child: DashboardPanel(
+                        instance: instance,
+                        onNavigate: onNavigate,
+                      ),
+                    )
+                else
+                  DashboardCanvas(layout: layout, onNavigate: onNavigate),
+              ],
+            ),
           ),
         );
       },
@@ -55,7 +109,9 @@ class DashboardPanel extends StatelessWidget {
     super.key,
     required this.instance,
     required this.onNavigate,
+    this.constrainArtwork = false,
   });
+  final bool constrainArtwork;
   final DashboardInstance instance;
   final ValueChanged<int> onNavigate;
 
@@ -66,12 +122,37 @@ class DashboardPanel extends StatelessWidget {
     final downloads = context.watch<DownloadsModel>();
     final core = context.watch<CoreServices?>();
     final definition = DashboardRegistry.definitions[instance.kind]!;
+    final panelColors = MediaQuery.highContrastOf(context)
+        ? const InterfaceColors()
+        : model.prefs.bstvTheme.colors;
     return Container(
       key: ValueKey(instance.id),
+      constraints: BoxConstraints(
+        minHeight: constrainArtwork ? instance.height - 8 : 0,
+      ),
       padding: EdgeInsets.all(instance.padding),
       decoration: BoxDecoration(
-        color: instance.backgroundArgb == null
-            ? Theme.of(context).colorScheme.surfaceContainerLow
+        gradient:
+            instance.backgroundArgb == null &&
+                !MediaQuery.highContrastOf(context)
+            ? model
+                  .prefs
+                  .bstvTheme
+                  .colors
+                  .gradients[instance.kind == DashboardKind.featured
+                      ? 'hero'
+                      : 'widgetBackground']
+                  ?.render()
+            : null,
+        color:
+            instance.backgroundArgb == null ||
+                MediaQuery.highContrastOf(context)
+            ? panelColors.color(
+                instance.kind == DashboardKind.featured
+                    ? InterfaceColorRole.hero
+                    : InterfaceColorRole.widgetBackground,
+                Theme.of(context).colorScheme.surfaceContainerLow,
+              )
             : Color(instance.backgroundArgb!),
         border: Border.all(color: Theme.of(context).colorScheme.outlineVariant),
         borderRadius: BorderRadius.circular(BstvTokens.radius),
@@ -81,6 +162,75 @@ class DashboardPanel extends StatelessWidget {
         child: LayoutBuilder(
           builder: (context, size) {
             final compact = size.maxWidth < 480;
+            double measure(String text, TextStyle? style) {
+              final p = TextPainter(
+                text: TextSpan(text: text, style: style),
+                textDirection: Directionality.of(context),
+                textScaler: MediaQuery.textScalerOf(context),
+              )..layout(maxWidth: size.maxWidth);
+              final height = p.height;
+              p.dispose();
+              return height;
+            }
+
+            final textTheme = Theme.of(context).textTheme;
+            final heading = instance.title?.isNotEmpty == true
+                ? instance.title!
+                : definition.title;
+            final sourceLabel = dashboardSourceLabels[instance.sort];
+            final headingBudget =
+                measure(heading, textTheme.titleLarge) +
+                16 +
+                16 +
+                instance.padding * 2 +
+                8 +
+                (sourceLabel == null
+                    ? 0
+                    : measure(sourceLabel, textTheme.bodySmall));
+            final availableShelf = (instance.height - headingBudget).clamp(
+              80.0,
+              1500.0,
+            );
+            final titleHeight = measure('Ag\nAg', textTheme.bodyMedium);
+            final ratingHeight = instance.showSourceRating
+                ? measure('Ag', textTheme.labelSmall)
+                : 0.0;
+            final carouselFooter = titleHeight + ratingHeight + 6;
+            final artHeight =
+                (availableShelf -
+                        titleHeight -
+                        ratingHeight -
+                        measure('Ag', textTheme.bodySmall) -
+                        8)
+                    .clamp(40.0, 600.0);
+            final carouselWidth = constrainArtwork
+                ? math.min(
+                    size.maxWidth < 480 ? 125.0 : 165.0,
+                    ((availableShelf - carouselFooter) * 2 / 3).clamp(
+                      30.0,
+                      400.0,
+                    ),
+                  )
+                : (size.maxWidth < 480 ? 125.0 : 165.0);
+            Widget artwork(Item item) => constrainArtwork
+                ? ConstrainedBox(
+                    constraints: BoxConstraints(maxHeight: artHeight),
+                    child: Align(
+                      heightFactor: 1,
+                      alignment: Alignment.topCenter,
+                      child: EntertainmentPoster(
+                        item: item,
+                        child: PosterImage(
+                          name: item.name,
+                          url: artUri(item.icon),
+                        ),
+                      ),
+                    ),
+                  )
+                : EntertainmentPoster(
+                    item: item,
+                    child: PosterImage(name: item.name, url: artUri(item.icon)),
+                  );
             final count = instance.maxItems;
             final columns = (size.maxWidth / 130).floor().clamp(1, count);
             final kind = instance.kind;
@@ -94,50 +244,57 @@ class DashboardPanel extends StatelessWidget {
                 instance.sourceScope == 'all' || model.allPlaylists
                 ? null
                 : model.account?.id;
-            var items = kind == DashboardKind.favorites
-                ? model.categoryFilter
-                      .visible(
-                        UserData.favorites(
-                          model.db.raw,
-                          accountId: accountId,
-                          type: ItemType.live,
-                        ),
+            var items =
+                dashboardSourceItems(model, instance, accountId) ??
+                (kind == DashboardKind.favorites
+                    ? model.categoryFilter
+                          .visible(
+                            UserData.favorites(
+                              model.db.raw,
+                              accountId: accountId,
+                              type: ItemType.live,
+                            ),
+                            model.db.raw,
+                          )
+                          .where(
+                            (item) =>
+                                (accountId == null ||
+                                    item.accountId == accountId) &&
+                                (instance.categoryId == null ||
+                                    item.categoryId == instance.categoryId),
+                          )
+                          .toList()
+                    : kind == DashboardKind.dvr ||
+                          kind == DashboardKind.downloads
+                    ? <Item>[]
+                    : const {'name', 'random', 'recent'}.contains(instance.sort)
+                    ? [
+                        for (final row in model.db.raw.select(
+                          'SELECT * FROM item WHERE type = ? AND (? IS NULL OR accountId = ?) AND (? IS NULL OR categoryId = ?) ORDER BY ${instance.sort == 'random'
+                              ? 'RANDOM()'
+                              : instance.sort == 'recent'
+                              ? 'id DESC'
+                              : 'name COLLATE NOCASE, id'} LIMIT ?',
+                          [
+                            type.name,
+                            accountId,
+                            accountId,
+                            instance.categoryId,
+                            instance.categoryId,
+                            count,
+                          ],
+                        ))
+                          Item.fromRow(row),
+                      ]
+                    : Search.run(
                         model.db.raw,
-                      )
-                      .where(
-                        (item) =>
-                            (accountId == null ||
-                                item.accountId == accountId) &&
-                            (instance.categoryId == null ||
-                                item.categoryId == instance.categoryId),
-                      )
-                      .toList()
-                : kind == DashboardKind.dvr || kind == DashboardKind.downloads
-                ? <Item>[]
-                : const {'name', 'random', 'recent'}.contains(instance.sort)
-                ? [
-                    for (final row in model.db.raw.select(
-                      'SELECT * FROM item WHERE type = ? AND (? IS NULL OR accountId = ?) AND (? IS NULL OR categoryId = ?) ORDER BY ${instance.sort == 'random' ? 'RANDOM()' : instance.sort == 'recent' ? 'id DESC' : 'name COLLATE NOCASE, id'} LIMIT ?',
-                      [
-                        type.name,
-                        accountId,
-                        accountId,
-                        instance.categoryId,
-                        instance.categoryId,
-                        count,
-                      ],
-                    ))
-                      Item.fromRow(row),
-                  ]
-                : Search.run(
-                    model.db.raw,
-                    SearchRequest(
-                      accountId: accountId,
-                      type: type,
-                      categoryId: instance.categoryId,
-                      limit: count,
-                    ),
-                  );
+                        SearchRequest(
+                          accountId: accountId,
+                          type: type,
+                          categoryId: instance.categoryId,
+                          limit: count,
+                        ),
+                      ));
             if (kind == DashboardKind.favorites && instance.sort == 'name') {
               items.sort(
                 (a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()),
@@ -227,7 +384,13 @@ class DashboardPanel extends StatelessWidget {
                 children: [
                   SizedBox(
                     width: compact ? 96 : 140,
-                    child: PosterImage(name: item.name, url: artUri(item.icon)),
+                    child: EntertainmentPoster(
+                      item: item,
+                      child: PosterImage(
+                        name: item.name,
+                        url: artUri(item.icon),
+                      ),
+                    ),
                   ),
                   SizedBox(
                     width: compact
@@ -293,20 +456,21 @@ class DashboardPanel extends StatelessWidget {
                         onTap: () => openItem(context, item),
                         child: Column(
                           children: [
-                            PosterImage(
-                              name: item.name,
-                              url: artUri(item.icon),
-                            ),
+                            artwork(item),
                             const SizedBox(height: 8),
                             Text(
                               item.name,
                               maxLines: 2,
                               overflow: TextOverflow.ellipsis,
                             ),
-                            if (instance.showSourceRating && item.rating?.isNotEmpty == true)
-                              Text('Source rating: ${item.rating}',
-                                  maxLines: 1, overflow: TextOverflow.ellipsis,
-                                  style: Theme.of(context).textTheme.labelSmall),
+                            if (instance.showSourceRating &&
+                                item.rating?.isNotEmpty == true)
+                              Text(
+                                'Source rating: ${item.rating}',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: Theme.of(context).textTheme.labelSmall,
+                              ),
                             if (!compact)
                               Text(
                                 'View details',
@@ -320,12 +484,54 @@ class DashboardPanel extends StatelessWidget {
                 ],
               );
             }
+            if ((kind == DashboardKind.movies ||
+                    kind == DashboardKind.series) &&
+                instance.displayStyle == 'landscape') {
+              content = Wrap(
+                spacing: 10,
+                runSpacing: 10,
+                children: [
+                  for (final item in items.take(count))
+                    SizedBox(
+                      width: constrainArtwork
+                          ? math.min(size.maxWidth, artHeight * 16 / 9)
+                          : compact
+                          ? size.maxWidth
+                          : (size.maxWidth - 10) / 2,
+                      child: InkWell(
+                        onTap: () => openItem(context, item),
+                        child: Column(
+                          children: [
+                            AspectRatio(
+                              aspectRatio: 16 / 9,
+                              child: EntertainmentPoster(
+                                item: item,
+                                child: PosterImage(
+                                  name: item.name,
+                                  url: artUri(item.icon),
+                                  aspectRatio: 16 / 9,
+                                ),
+                              ),
+                            ),
+                            Text(
+                              item.name,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                ],
+              );
+            }
             // Independent per-widget appearance. All styles use the same
             // authorized provider items and open the existing details view.
-            if ((kind == DashboardKind.movies || kind == DashboardKind.series) &&
+            if ((kind == DashboardKind.movies ||
+                    kind == DashboardKind.series) &&
                 instance.displayStyle == 'carousel') {
               content = SizedBox(
-                height: compact ? 235 : 285,
+                height: carouselWidth * 1.5 + carouselFooter,
                 child: ListView.separated(
                   scrollDirection: Axis.horizontal,
                   itemCount: items.length,
@@ -333,18 +539,36 @@ class DashboardPanel extends StatelessWidget {
                   itemBuilder: (context, index) {
                     final item = items[index];
                     return SizedBox(
-                      width: compact ? 125 : 165,
+                      width: carouselWidth,
                       child: InkWell(
                         onTap: () => openItem(context, item),
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Expanded(child: PosterImage(name: item.name, url: artUri(item.icon))),
+                            SizedBox(
+                              height: carouselWidth * 1.5,
+                              child: EntertainmentPoster(
+                                item: item,
+                                child: PosterImage(
+                                  name: item.name,
+                                  url: artUri(item.icon),
+                                ),
+                              ),
+                            ),
                             const SizedBox(height: 6),
-                            Text(item.name, maxLines: 1, overflow: TextOverflow.ellipsis),
-                            if (instance.showSourceRating && item.rating?.isNotEmpty == true)
-                              Text('Source rating: ${item.rating}', maxLines: 1,
-                                  style: Theme.of(context).textTheme.labelSmall),
+                            Text(
+                              item.name,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: textTheme.bodyMedium,
+                            ),
+                            if (instance.showSourceRating &&
+                                item.rating?.isNotEmpty == true)
+                              Text(
+                                'Source rating: ${item.rating}',
+                                maxLines: 1,
+                                style: Theme.of(context).textTheme.labelSmall,
+                              ),
                           ],
                         ),
                       ),
@@ -352,17 +576,19 @@ class DashboardPanel extends StatelessWidget {
                   },
                 ),
               );
-            } else if ((kind == DashboardKind.movies || kind == DashboardKind.series) &&
-                       instance.displayStyle == 'compact') {
+            } else if ((kind == DashboardKind.movies ||
+                    kind == DashboardKind.series) &&
+                instance.displayStyle == 'compact') {
               content = Wrap(
                 spacing: 8,
                 runSpacing: 8,
-                children: [for (final item in items)
-                  ActionChip(
-                    avatar: const Icon(Icons.movie_outlined, size: 18),
-                    label: Text(item.name, overflow: TextOverflow.ellipsis),
-                    onPressed: () => openItem(context, item),
-                  ),
+                children: [
+                  for (final item in items)
+                    ActionChip(
+                      avatar: const Icon(Icons.movie_outlined, size: 18),
+                      label: Text(item.name, overflow: TextOverflow.ellipsis),
+                      onPressed: () => openItem(context, item),
+                    ),
                 ],
               );
             }
@@ -376,9 +602,12 @@ class DashboardPanel extends StatelessWidget {
                       contentPadding: EdgeInsets.zero,
                       leading: SizedBox(
                         width: 40,
-                        child: PosterImage(
-                          name: item.name,
-                          url: artUri(item.icon),
+                        child: EntertainmentPoster(
+                          item: item,
+                          child: PosterImage(
+                            name: item.name,
+                            url: artUri(item.icon),
+                          ),
                         ),
                       ),
                       title: Text(
@@ -386,8 +615,11 @@ class DashboardPanel extends StatelessWidget {
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
                       ),
-                      subtitle: instance.showSourceRating && item.rating?.isNotEmpty == true
-                          ? Text('Source rating: ${item.rating}') : null,
+                      subtitle:
+                          instance.showSourceRating &&
+                              item.rating?.isNotEmpty == true
+                          ? Text('Source rating: ${item.rating}')
+                          : null,
                       onTap: () => openItem(context, item),
                     ),
                 ],
@@ -396,13 +628,32 @@ class DashboardPanel extends StatelessWidget {
             return Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Text(
-                  instance.title?.isNotEmpty == true
+                HomeSectionHeading(
+                  onPressed: () => onNavigate(switch (kind) {
+                    DashboardKind.movies => 3,
+                    DashboardKind.series => 4,
+                    DashboardKind.guide => 2,
+                    DashboardKind.favorites => 7,
+                    DashboardKind.downloads => 5,
+                    DashboardKind.dvr => 6,
+                    _ => 7,
+                  }),
+                  title: instance.title?.isNotEmpty == true
                       ? instance.title!
                       : definition.title,
-                  style: Theme.of(context).textTheme.titleLarge,
+                  style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                    color: panelColors.color(
+                      InterfaceColorRole.widgetTitle,
+                      Theme.of(context).colorScheme.onSurface,
+                    ),
+                  ),
                 ),
                 const SizedBox(height: 16),
+                if (dashboardSourceLabels.containsKey(instance.sort))
+                  Text(
+                    '${dashboardSourceLabels[instance.sort]}${instance.sort == 'recommended' ? ' · derived from local viewing genres; catalogue fallback when history is empty' : ''}',
+                    style: Theme.of(context).textTheme.bodySmall,
+                  ),
                 content,
               ],
             );
@@ -459,6 +710,7 @@ class DashboardCanvas extends StatelessWidget {
                               DashboardPanel(
                                 instance: item,
                                 onNavigate: onNavigate,
+                                constrainArtwork: true,
                               ),
                         ),
                       ),

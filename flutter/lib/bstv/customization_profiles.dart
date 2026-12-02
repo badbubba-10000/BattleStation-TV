@@ -25,7 +25,7 @@ class CustomizationProfiles {
     required List<CustomizationProfile> profiles,
   }) : profiles = List.unmodifiable(profiles) {
     if (profiles.isEmpty ||
-        profiles.length > 12 ||
+        profiles.length > 64 ||
         profiles.map((p) => p.id).toSet().length != profiles.length ||
         !profiles.any((p) => p.id == activeId) ||
         !profiles.any((p) => p.id == defaultId)) {
@@ -117,7 +117,7 @@ class CustomizationProfiles {
     'profiles': [for (final p in profiles) p.toJson()],
   });
   static CustomizationProfiles decode(String source) {
-    if (utf8.encode(source).length > 4 * 1024 * 1024) {
+    if (utf8.encode(source).length > 32 * 1024 * 1024) {
       throw const FormatException('Profile collection too large');
     }
     try {
@@ -127,7 +127,7 @@ class CustomizationProfiles {
           ) ||
           json['version'] != 1 ||
           json['profiles'] is! List ||
-          (json['profiles'] as List).length > 12) {
+          (json['profiles'] as List).length > 64) {
         throw const FormatException('Unsupported profiles');
       }
       return CustomizationProfiles(

@@ -15,7 +15,7 @@ import '../app/harness.dart';
 
 void main() {
   test('all presets carry real navigation and screen configuration through theme sharing', () {
-    expect(BstvInterfacePreset.all.length, 16);
+    expect(BstvInterfacePreset.all.length, 17);
     final navigation = <String>{}, geometries = <String>{};
     for (final preset in BstvInterfacePreset.all) {
       final theme = BstvThemePackage.decode(preset.buildTheme().encode());
@@ -82,6 +82,13 @@ void main() {
       tester.view.devicePixelRatio = 1;
       tester.view.physicalSize = const Size(1440, 1000);
       addTearDown(tester.view.reset);
+      // These component regressions deliberately exercise the supported classic shell.
+      // Factory cinematic Home has independent coverage in cinematic_home_test.
+      await h.model.applyBstvTheme(
+        h.model.prefs.bstvTheme.withInterface(
+          h.model.prefs.bstvTheme.interface.copyWith(presentation: 'classic'),
+        ),
+      );
       await tester.pumpWidget(IptvApp(model: h.model));
       await tester.pumpAndSettle();
       final calls = h.provider.calls.length;
@@ -126,6 +133,13 @@ void main() {
       tester.view.devicePixelRatio = 1;
       tester.view.physicalSize = const Size(1440, 1000);
       addTearDown(tester.view.reset);
+      // These component regressions deliberately exercise the supported classic shell.
+      // Factory cinematic Home has independent coverage in cinematic_home_test.
+      await h.model.applyBstvTheme(
+        h.model.prefs.bstvTheme.withInterface(
+          h.model.prefs.bstvTheme.interface.copyWith(presentation: 'classic'),
+        ),
+      );
       await tester.pumpWidget(IptvApp(model: h.model));
       await tester.pumpAndSettle();
       final before = h.model.prefs.bstvTheme.encode(),

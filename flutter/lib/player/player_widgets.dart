@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:iptvmac/bstv/interface_colors.dart';
 
 import '../app/device.dart';
 import '../l10n/app_localizations.dart';
@@ -22,7 +23,7 @@ class PlayerSurface extends StatelessWidget {
   Widget build(BuildContext context) => Container(
         padding: padding,
         decoration: BoxDecoration(
-          color: Colors.black.withValues(alpha: 0.55),
+          color: Theme.of(context).extension<InterfaceColorTheme>()?.colors.current(InterfaceColorRole.playerOverlay, Theme.of(context)) ?? Colors.black.withValues(alpha: 0.55),
           borderRadius: BorderRadius.circular(radius),
           border: Border.all(color: Colors.white.withValues(alpha: 0.12)),
         ),
@@ -45,7 +46,7 @@ class PlayerButton extends StatelessWidget {
         onPressed: onPressed,
         tooltip: label,
         iconSize: size,
-        color: color,
+        color: color == Colors.white ? Theme.of(context).extension<InterfaceColorTheme>()?.colors.current(InterfaceColorRole.playerControls, Theme.of(context)) ?? color : color,
         disabledColor: Colors.white30,
         style: filled
             ? IconButton.styleFrom(backgroundColor: Colors.black.withValues(alpha: 0.55), side: BorderSide(color: Colors.white.withValues(alpha: 0.12)))

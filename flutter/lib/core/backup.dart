@@ -1,3 +1,5 @@
+import 'library_archive.dart';
+
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
@@ -13,8 +15,14 @@ enum BackupError implements Exception { invalid, unsupportedVersion, tooLarge }
 /// into what is already there. The JSON is the same as the Apple apps write, so a backup moves between them.
 class Backup {
   /// [created] is cut to whole seconds, as the file stores them.
-  Backup(this.playlists, {DateTime? created, this.version = Backup.currentVersion})
-      : created = DateTime.fromMillisecondsSinceEpoch((created ?? DateTime.now()).millisecondsSinceEpoch ~/ 1000 * 1000, isUtc: true);
+  Backup(
+    this.playlists, {
+    DateTime? created,
+    this.version = Backup.currentVersion,
+  }) : created = DateTime.fromMillisecondsSinceEpoch(
+         (created ?? DateTime.now()).millisecondsSinceEpoch ~/ 1000 * 1000,
+         isUtc: true,
+       );
 
   static const currentVersion = 1;
   static const maxBytes = 10000000;
@@ -26,31 +34,45 @@ class Backup {
   // Export
 
   static Backup make(Database db) => Backup([
-        for (final a in Account.all(db))
-          BackupPlaylist(
-            name: a.name,
-            kind: a.kind,
-            server: a.server,
-            username: a.username,
-            url: a.url,
-            favorites: [
-              for (final r in db.select('SELECT type, streamId FROM favorite WHERE accountId = ? ORDER BY type, streamId', [a.id]))
-                BackupFavorite(ItemType.parse(r['type']) ?? ItemType.live, r['streamId'] as String)
-            ],
-            history: [
-              for (final r in db.select(
-                  'SELECT type, streamId, position, duration, updated FROM history WHERE accountId = ? ORDER BY type, streamId', [a.id]))
-                BackupWatched(ItemType.parse(r['type']) ?? ItemType.live, r['streamId'] as String, (r['position'] as num).toDouble(),
-                    (r['duration'] as num).toDouble(), parseDbDate(r['updated'] as String))
-            ],
-          )
-      ]);
+    for (final a in Account.all(db))
+      BackupPlaylist(
+        name: a.name,
+        kind: a.kind,
+        server: a.server,
+        username: a.username,
+        url: a.url,
+        library: LibraryArchive.export(db, a.id!),
+        favorites: [
+          for (final r in db.select(
+            'SELECT type, streamId FROM favorite WHERE accountId = ? ORDER BY type, streamId',
+            [a.id],
+          ))
+            BackupFavorite(
+              ItemType.parse(r['type']) ?? ItemType.live,
+              r['streamId'] as String,
+            ),
+        ],
+        history: [
+          for (final r in db.select(
+            'SELECT type, streamId, position, duration, updated FROM history WHERE accountId = ? ORDER BY type, streamId',
+            [a.id],
+          ))
+            BackupWatched(
+              ItemType.parse(r['type']) ?? ItemType.live,
+              r['streamId'] as String,
+              (r['position'] as num).toDouble(),
+              (r['duration'] as num).toDouble(),
+              parseDbDate(r['updated'] as String),
+            ),
+        ],
+      ),
+  ]);
 
   Map<String, dynamic> toJson() => {
-        'created': _iso(created),
-        'playlists': [for (final p in playlists) p.toJson()],
-        'version': version,
-      };
+    'created': _iso(created),
+    'playlists': [for (final p in playlists) p.toJson()],
+    'version': version,
+  };
 
   /// Pretty printed with sorted keys, like the Apple apps.
   String encoded() => const JsonEncoder.withIndent('  ').convert(toJson());
@@ -92,7 +114,10 @@ class Backup {
     try {
       final created = DateTime.tryParse(root['created'] as String);
       if (created == null) throw BackupError.invalid;
-      final b = Backup([for (final p in root['playlists'] as List) BackupPlaylist.fromJson(p as Map)], created: created);
+      final b = Backup([
+        for (final p in root['playlists'] as List)
+          BackupPlaylist.fromJson(p as Map),
+      ], created: created);
       if (!b.playlists.every((p) => p.isValid)) throw BackupError.invalid;
       return b;
     } on BackupError {
@@ -110,30 +135,54 @@ class Backup {
     for (final p in playlists) {
       var account = known.where(p.isSource).firstOrNull;
       if (account == null) {
-        account = (p.kind == AccountKind.xtream
-                ? Account(name: p.name, kind: AccountKind.xtream, server: p.server, username: p.username)
-                : Account(name: p.name, kind: AccountKind.m3u, url: p.url))
-            .insert(db);
+        account =
+            (p.kind == AccountKind.xtream
+                    ? Account(
+                        name: p.name,
+                        kind: AccountKind.xtream,
+                        server: p.server,
+                        username: p.username,
+                      )
+                    : Account(name: p.name, kind: AccountKind.m3u, url: p.url))
+                .insert(db);
         known.add(account);
         added.add(account);
       }
       final aid = account.id!;
+      p.library?.merge(db, aid);
       for (final f in p.favorites) {
-        db.execute('INSERT OR IGNORE INTO favorite (accountId,type,streamId) VALUES (?,?,?)', [aid, f.type.name, f.streamId]);
+        db.execute(
+          'INSERT OR IGNORE INTO favorite (accountId,type,streamId) VALUES (?,?,?)',
+          [aid, f.type.name, f.streamId],
+        );
       }
       for (final h in p.history) {
-        db.execute('''
+        db.execute(
+          '''
           INSERT INTO history (accountId,type,streamId,position,duration,updated) VALUES (?,?,?,?,?,?)
           ON CONFLICT(accountId,type,streamId) DO UPDATE SET position=excluded.position, duration=excluded.duration, updated=excluded.updated
           WHERE excluded.updated > history.updated
-          ''', [aid, h.type.name, h.streamId, h.position, h.duration, dbDate(h.updated)]);
+          ''',
+          [
+            aid,
+            h.type.name,
+            h.streamId,
+            h.position,
+            h.duration,
+            dbDate(h.updated),
+          ],
+        );
       }
     }
     return added;
   }
 
   @override
-  bool operator ==(Object other) => other is Backup && other.version == version && other.created == created && _listEq(other.playlists, playlists);
+  bool operator ==(Object other) =>
+      other is Backup &&
+      other.version == version &&
+      other.created == created &&
+      _listEq(other.playlists, playlists);
   @override
   int get hashCode => Object.hash(version, created, playlists.length);
 }
@@ -147,6 +196,7 @@ class BackupPlaylist {
     this.url,
     required this.favorites,
     required this.history,
+    this.library,
   });
 
   final String name;
@@ -154,34 +204,56 @@ class BackupPlaylist {
   final String? server, username, url;
   final List<BackupFavorite> favorites;
   final List<BackupWatched> history;
+  final LibraryArchive? library;
 
   /// A copy with other fields (an import test edits a decoded backup).
-  BackupPlaylist copyWith({String? name, String? server, List<BackupFavorite>? favorites}) => BackupPlaylist(
-      name: name ?? this.name, kind: kind, server: server ?? this.server, username: username, url: url,
-      favorites: favorites ?? this.favorites, history: history);
+  BackupPlaylist copyWith({
+    String? name,
+    String? server,
+    List<BackupFavorite>? favorites,
+  }) => BackupPlaylist(
+    name: name ?? this.name,
+    kind: kind,
+    server: server ?? this.server,
+    username: username,
+    url: url,
+    favorites: favorites ?? this.favorites,
+    history: history,
+    library: library,
+  );
 
   factory BackupPlaylist.fromJson(Map j) => BackupPlaylist(
-        name: j['name'] as String,
-        kind: AccountKind.parse(j['kind']) ?? (throw const FormatException('kind')),
-        server: j['server'] as String?,
-        username: j['username'] as String?,
-        url: j['url'] as String?,
-        favorites: [for (final f in j['favorites'] as List) BackupFavorite.fromJson(f as Map)],
-        history: [for (final h in j['history'] as List) BackupWatched.fromJson(h as Map)],
-      );
+    library: j['library'] == null
+        ? null
+        : LibraryArchive.fromJson(j['library']),
+    name: j['name'] as String,
+    kind: AccountKind.parse(j['kind']) ?? (throw const FormatException('kind')),
+    server: j['server'] as String?,
+    username: j['username'] as String?,
+    url: j['url'] as String?,
+    favorites: [
+      for (final f in j['favorites'] as List) BackupFavorite.fromJson(f as Map),
+    ],
+    history: [
+      for (final h in j['history'] as List) BackupWatched.fromJson(h as Map),
+    ],
+  );
 
   Map<String, dynamic> toJson() => {
-        'favorites': [for (final f in favorites) f.toJson()],
-        'history': [for (final h in history) h.toJson()],
-        'kind': kind.name,
-        'name': name,
-        'server': ?server,
-        'url': ?url,
-        'username': ?username,
-      };
+    if (library != null) 'library': library!.json,
+    'favorites': [for (final f in favorites) f.toJson()],
+    'history': [for (final h in history) h.toJson()],
+    'kind': kind.name,
+    'name': name,
+    'server': ?server,
+    'url': ?url,
+    'username': ?username,
+  };
 
   bool get isValid {
-    final source = kind == AccountKind.xtream ? (username ?? '').isNotEmpty && _web(server, bare: true) : _web(url, bare: false);
+    final source = kind == AccountKind.xtream
+        ? (username ?? '').isNotEmpty && _web(server, bare: true)
+        : _web(url, bare: false);
     return source && history.every((h) => h.duration > 0 && h.position >= 0);
   }
 
@@ -191,20 +263,30 @@ class BackupPlaylist {
     if (t.isEmpty) return false;
     if (bare && !t.contains('://')) t = 'http://$t';
     final u = Uri.tryParse(t);
-    return u != null && (u.scheme == 'http' || u.scheme == 'https') && u.host.isNotEmpty;
+    return u != null &&
+        (u.scheme == 'http' || u.scheme == 'https') &&
+        u.host.isNotEmpty;
   }
 
   bool isSource(Account a) {
     if (a.kind != kind) return false;
     String trim(String? s) => (s ?? '').trim();
-    String srv(String? s) => trim(s).replaceAll(RegExp(r'^/+|/+$'), '').toLowerCase();
-    return kind == AccountKind.xtream ? srv(a.server) == srv(server) && trim(a.username) == trim(username) : trim(a.url) == trim(url);
+    String srv(String? s) =>
+        trim(s).replaceAll(RegExp(r'^/+|/+$'), '').toLowerCase();
+    return kind == AccountKind.xtream
+        ? srv(a.server) == srv(server) && trim(a.username) == trim(username)
+        : trim(a.url) == trim(url);
   }
 
-  (String, AccountKind, String?, String?, String?) get _t => (name, kind, server, username, url);
+  (String, AccountKind, String?, String?, String?) get _t =>
+      (name, kind, server, username, url);
   @override
   bool operator ==(Object other) =>
-      other is BackupPlaylist && other._t == _t && _listEq(other.favorites, favorites) && _listEq(other.history, history);
+      other is BackupPlaylist &&
+      other.library == library &&
+      other._t == _t &&
+      _listEq(other.favorites, favorites) &&
+      _listEq(other.history, history);
   @override
   int get hashCode => _t.hashCode;
 }
@@ -215,19 +297,30 @@ class BackupFavorite {
   final ItemType type;
   final String streamId;
 
-  factory BackupFavorite.fromJson(Map j) =>
-      BackupFavorite(ItemType.parse(j['type']) ?? (throw const FormatException('type')), j['streamId'] as String);
+  factory BackupFavorite.fromJson(Map j) => BackupFavorite(
+    ItemType.parse(j['type']) ?? (throw const FormatException('type')),
+    j['streamId'] as String,
+  );
 
   Map<String, dynamic> toJson() => {'streamId': streamId, 'type': type.name};
 
   @override
-  bool operator ==(Object other) => other is BackupFavorite && other.type == type && other.streamId == streamId;
+  bool operator ==(Object other) =>
+      other is BackupFavorite &&
+      other.type == type &&
+      other.streamId == streamId;
   @override
   int get hashCode => Object.hash(type, streamId);
 }
 
 class BackupWatched {
-  const BackupWatched(this.type, this.streamId, this.position, this.duration, this.updated);
+  const BackupWatched(
+    this.type,
+    this.streamId,
+    this.position,
+    this.duration,
+    this.updated,
+  );
 
   final ItemType type;
   final String streamId;
@@ -235,18 +328,30 @@ class BackupWatched {
   final DateTime updated;
 
   factory BackupWatched.fromJson(Map j) => BackupWatched(
-        ItemType.parse(j['type']) ?? (throw const FormatException('type')),
-        j['streamId'] as String,
-        (j['position'] as num).toDouble(),
-        (j['duration'] as num).toDouble(),
-        DateTime.tryParse(j['updated'] as String) ?? (throw const FormatException('updated')),
-      );
+    ItemType.parse(j['type']) ?? (throw const FormatException('type')),
+    j['streamId'] as String,
+    (j['position'] as num).toDouble(),
+    (j['duration'] as num).toDouble(),
+    DateTime.tryParse(j['updated'] as String) ??
+        (throw const FormatException('updated')),
+  );
 
-  Map<String, dynamic> toJson() =>
-      {'duration': duration, 'position': position, 'streamId': streamId, 'type': type.name, 'updated': _iso(updated)};
+  Map<String, dynamic> toJson() => {
+    'duration': duration,
+    'position': position,
+    'streamId': streamId,
+    'type': type.name,
+    'updated': _iso(updated),
+  };
 
   /// Dates in the file are whole seconds.
-  (ItemType, String, double, double, int) get _t => (type, streamId, position, duration, updated.millisecondsSinceEpoch ~/ 1000);
+  (ItemType, String, double, double, int) get _t => (
+    type,
+    streamId,
+    position,
+    duration,
+    updated.millisecondsSinceEpoch ~/ 1000,
+  );
   @override
   bool operator ==(Object other) => other is BackupWatched && other._t == _t;
   @override

@@ -1,4 +1,11 @@
+import 'package:iptvmac/core/entertainment_evolution.dart';
+
 import 'update_manager.dart';
+import 'update_appearance_reset.dart';
+
+import 'package:sqlite3/sqlite3.dart' show Database;
+import 'package:iptvmac/core/library_organizer.dart';
+
 import 'update_install_host.dart';
 
 import 'package:iptvmac/core/release_update.dart';
@@ -44,6 +51,11 @@ enum ClearKind { history, favorites, images }
 /// resume points, sync, EPG, preferences, backup. No widgets in here. Reads run on the UI isolate (30 ms for 5000 rows); the sync
 /// runs through [SyncRunner] (a background isolate in the app).
 class LibraryModel extends ChangeNotifier {
+  Future<void> applyDeviceLayout(DeviceLayoutProfile? profile) async {
+    await prefs.saveLayoutOverride(profile);
+    notifyListeners();
+  }
+
   Future<void> applyCustomizationProfiles(
     CustomizationProfiles profiles,
   ) async {
@@ -71,6 +83,7 @@ class LibraryModel extends ChangeNotifier {
     http.Client? client,
     this.updateClient,
     this.updateHost,
+    this.simulateUpdates = false,
     this.dbMovedAside,
     this.searchDebounce = const Duration(milliseconds: 100),
     this.autoRefresh = true,
@@ -85,6 +98,7 @@ class LibraryModel extends ChangeNotifier {
 
   final ReleaseClient? updateClient;
   final UpdateInstallHost? updateHost;
+  final bool simulateUpdates;
   final AppDatabase db;
   final SecretStore secrets;
   final AppPrefs prefs;
@@ -176,6 +190,8 @@ class LibraryModel extends ChangeNotifier {
   // ---- launch ----
 
   /// Loads the accounts (call before the first frame so a returning user never sees the welcome screen).
+  bool _initialPlaylistRestored = false;
+
   Future<void> loadAccounts() async {
     accounts = db.read(Account.all);
     for (final a in accounts) {
@@ -188,7 +204,15 @@ class LibraryModel extends ChangeNotifier {
       }
     }
     if (account == null) {
-      final r = Account.restore(prefs.playlist, accounts);
+      final preferred = prefs.startupPlaylist;
+      final validPreference = preferred == 'all'
+          ? accounts.length > 1
+          : accounts.any((a) => a.id.toString() == preferred);
+      final saved = !_initialPlaylistRestored && validPreference
+          ? preferred
+          : prefs.playlist;
+      if (accounts.isNotEmpty) _initialPlaylistRestored = true;
+      final r = Account.restore(saved, accounts);
       allPlaylists = r.all;
       account = r.account;
       _playlistChanged(reset: false);
@@ -207,11 +231,21 @@ class LibraryModel extends ChangeNotifier {
     notifyListeners();
   }
 
+  late final updateAppearance = UpdateAppearanceReset(prefs);
+
+  Future<void> restoreUpdateAppearance() async {
+    await updateAppearance.restoreBackup();
+    notifyListeners();
+  }
+
   late final updater = UpdateManager(
     storage: prefs.updateStorage,
     client: updateClient ?? ReleaseClient(),
-    platform: isDesktop ? 'windows' : 'android',
+    platform: updatePlatform,
     installedVersion: appVersion,
+    simulationOnly: simulateUpdates,
+    prepareAppearanceReset: updateAppearance.prepare,
+    cancelAppearanceReset: updateAppearance.cancel,
     host: updateHost ?? NativeUpdateHost(),
     clock: _clock,
   )..addListener(notifyListeners);
@@ -296,6 +330,17 @@ class LibraryModel extends ChangeNotifier {
   }
 
   // ---- playlists ----
+
+  /// A startup choice does not change the currently browsed playlist.
+  Future<void> setStartupPlaylist(String? value) async {
+    if (value != null &&
+        !(value == 'all' && accounts.length > 1) &&
+        !accounts.any((a) => a.id.toString() == value)) {
+      throw ArgumentError('Unknown startup playlist');
+    }
+    await prefs.saveStartupPlaylist(value);
+    notifyListeners();
+  }
 
   /// The toolbar switcher: null = all playlists.
   void selectPlaylist(Account? a) {
@@ -440,7 +485,7 @@ class LibraryModel extends ChangeNotifier {
       } else {
         var owner = aid;
         String? catId;
-        if (scope == SearchScope.category && !cat.startsWith('__')) {
+        if ((text.trim().isEmpty || scope == SearchScope.category) && !cat.startsWith('__')) {
           if (!allPlaylists) {
             catId = cat;
           } else {
@@ -461,10 +506,18 @@ class LibraryModel extends ChangeNotifier {
             text: text,
             type: type,
             categoryId: catId,
+            // Browsing VOD must expose every imported title, not the search cap.
+            limit: text.trim().isEmpty && type != null && type != ItemType.live
+                ? -1
+                : 5000,
           ),
         );
       }
-      return hide.visible(found, d);
+      final visible = hide.visible(found, d);
+      // Saved favorites and resume entries retain their exact provider versions.
+      return cat == '__fav' || cat == '__hist'
+          ? visible
+          : EntertainmentStore(d).consolidateVersions(visible);
     });
     continueInfo = info;
     notifyListeners();
@@ -491,6 +544,46 @@ class LibraryModel extends ChangeNotifier {
   /// While the Continue watching category is shown: where each title was left (by item id).
   Map<int, ContinueEntry> continueInfo = const {};
 
+  OrganizedLibrary? _organizedLibrary;
+  OrganizedLibrary? _allOrganizedLibrary;
+  OrganizedLibrary get allOrganizedLibrary {
+    if (_scopeAccountId == null) return organizedLibrary;
+    final cached = _allOrganizedLibrary;
+    if (cached != null) return cached;
+    final value = db.read<OrganizedLibrary>(
+      (d) => OrganizedLibrary.read(d, filter: categoryFilter),
+    );
+    _allOrganizedLibrary = value;
+    return value;
+  }
+
+  OrganizedLibrary get organizedLibrary {
+    final cached = _organizedLibrary;
+    if (cached != null) return cached;
+    final value = db.read<OrganizedLibrary>(
+      (d) => OrganizedLibrary.read(
+        d,
+        accountId: _scopeAccountId,
+        filter: categoryFilter,
+      ),
+    );
+    _organizedLibrary = value;
+    return value;
+  }
+
+  bool isWatchlisted(Item item) =>
+      db.read((d) => LibraryOrganizer.isWatchlisted(d, item));
+  T editLibrary<T>(T Function(Database) action) {
+    final result = db.write((d) => action(d));
+    _organizedLibrary = null;
+    _allOrganizedLibrary = null;
+    reloadContinue();
+    return result;
+  }
+
+  void toggleWatchlist(Item item) =>
+      editLibrary((d) => LibraryOrganizer.toggleWatchlist(d, item));
+
   // ---- favorites, continue watching ----
 
   bool isFavorite(Item i) => favoriteKeys.contains(
@@ -502,6 +595,8 @@ class LibraryModel extends ChangeNotifier {
   );
 
   void loadFavorites() {
+    _organizedLibrary = null;
+    _allOrganizedLibrary = null;
     if (!_hasPlaylist) return;
     final aid = _scopeAccountId, hide = categoryFilter;
     db.read((d) {
@@ -532,6 +627,8 @@ class LibraryModel extends ChangeNotifier {
   }
 
   void reloadContinue() {
+    _organizedLibrary = null;
+    _allOrganizedLibrary = null;
     if (!_hasPlaylist) {
       continueMovies = [];
       continueSeries = [];
@@ -539,14 +636,22 @@ class LibraryModel extends ChangeNotifier {
     }
     final aid = _scopeAccountId, hide = categoryFilter;
     db.read((d) {
+      final completed = LibraryOrganizer.watchedKeys(d);
       List<ContinueEntry> visible(ItemType t) {
-        final all = WatchProgress.continueEntries(d, accountId: aid, type: t);
+        final all = WatchProgress.continueEntries(
+          d,
+          accountId: aid,
+          type: t,
+          excluded: completed,
+        );
         final ok = {
           for (final i in hide.visible([for (final e in all) e.item], d)) i.id,
         };
         return [
           for (final e in all)
-            if (ok.contains(e.item.id)) e,
+            if (ok.contains(e.item.id) &&
+                !completed.contains(libraryKey(e.item)))
+              e,
         ];
       }
 
@@ -713,6 +818,9 @@ class LibraryModel extends ChangeNotifier {
       d.execute('DELETE FROM history WHERE accountId = ?', [id]);
       d.execute('DELETE FROM account WHERE id = ?', [id]);
     });
+    if (prefs.startupPlaylist == id.toString()) {
+      await prefs.saveStartupPlaylist(null);
+    }
     await secrets.deletePassword(id);
     _passwords.remove(id);
     if (subscriptions.containsKey(id)) {
@@ -940,10 +1048,30 @@ class LibraryModel extends ChangeNotifier {
   );
 
   /// Periodic saves while playing and the final one when the player closes. Never for live. Does not redraw (every 20 s).
+  final _viewingSamples = <PlayRequest, (double, DateTime)>{};
   void saveProgress(PlayRequest r, double position, double duration) {
     final item = r.item;
     if (r.isLive || item == null) return;
     final e = episodeOf(r);
+    final now = DateTime.now(), before = _viewingSamples[r];
+    _viewingSamples[r] = (position, now);
+    if (_viewingSamples.length > 32)
+      _viewingSamples.remove(_viewingSamples.keys.first);
+    if (before != null && position.isFinite) {
+      final elapsed = now.difference(before.$2).inMilliseconds / 1000,
+          delta = position - before.$1;
+      if (elapsed > 0 && elapsed <= 180 && delta > 0 && delta <= elapsed * 4) {
+        try {
+          db.write(
+            (d) =>
+                EntertainmentStore(d)
+                    .addViewing(item, delta < elapsed ? delta : elapsed, now),
+          );
+        } catch (_) {
+          /* Statistics never block playback or resume saves. */
+        }
+      }
+    }
     try {
       db.write(
         (d) => UserData.saveProgress(
@@ -983,36 +1111,95 @@ class LibraryModel extends ChangeNotifier {
       accountById(i.accountId)?.kind == AccountKind.xtream;
 
   Future<ItemInfo> loadInfo(Item i, {bool refresh = false}) async {
+    final policy = EntertainmentStore(db.raw).settings;
+    if (policy['offline'] == true || policy['refresh'] != true && !refresh)
+      return cachedInfo(i) ?? ItemInfo();
+    final selectedProvider = policy['metadataProvider'];
+    if (selectedProvider != 'Automatic' &&
+        selectedProvider != 'IPTV provider' &&
+        policy['fallback'] != true)
+      return cachedInfo(i) ?? ItemInfo();
     final a = accountById(i.accountId);
-    if (a == null) return ItemInfo();
+    if (a == null) return cachedInfo(i) ?? ItemInfo();
     if (!hasPassword(a)) throw IPTVError.badCredentials;
-    return SyncService(db, client: _client).info(
+    _organizedLibrary = null;
+    _allOrganizedLibrary = null;
+    final result = await SyncService(db, client: _client).info(
       a,
       password: _passwords[a.id],
       type: i.type,
       streamId: i.streamId,
       refresh: refresh,
     );
+    _organizedLibrary = null;
+    _allOrganizedLibrary = null;
+    notifyListeners();
+    return EntertainmentStore(db.raw).effectiveInfo(i, result);
   }
 
   /// Whatever is cached, however old: shown at once while a fresh copy is on its way.
-  ItemInfo? cachedInfo(Item i) => db.read(
-    (d) => ItemInfoStore.cached(
+  ItemInfo? cachedInfo(Item i) => db.read((d) {
+    final original = ItemInfoStore.cached(
       d,
       accountId: i.accountId,
       type: i.type,
       streamId: i.streamId,
       maxAge: null,
-    ),
-  );
+    );
+    final store = EntertainmentStore(d),
+        policy = store.settings,
+        overrides = store.get(
+          'metadata',
+          '${i.accountId}:${i.type.name}:${i.streamId}',
+        );
+    if (original == null && overrides.isEmpty) return null;
+    final allowed =
+        policy['metadataProvider'] == 'Automatic' ||
+        policy['metadataProvider'] == 'IPTV provider' ||
+        policy['fallback'] == true;
+    return ItemInfo.fromJson({
+      ...?(allowed
+          ? original?.toJson()
+          : <String, dynamic>{
+              'rating': original?.rating,
+              'ratings': [for (final r in original?.ratings ?? []) r.toJson()],
+            }),
+      ...overrides,
+    });
+  });
+
+  Future<ItemInfo> testMetadataConnection(Item item) async {
+    if (EntertainmentStore(db.raw).settings['offline'] == true)
+      throw StateError('Offline metadata is enabled.');
+    final urls = xtreamUrls(item.accountId);
+    if (urls == null || !hasInfo(item)) throw IPTVError.badConfig;
+    final client = XtreamClient(urls, client: _client);
+    return item.type == ItemType.movie
+        ? client.vodInfo(item.streamId)
+        : client.seriesInfo(item.streamId);
+  }
 
   Future<List<Episode>> loadEpisodes(Item series) async {
+    if (EntertainmentStore(db.raw).settings['offline'] == true)
+      return db.read(
+        (d) => [
+          for (final row in d.select(
+            'SELECT * FROM episode WHERE accountId=? AND seriesId=? ORDER BY season,number',
+            [series.accountId, series.streamId],
+          ))
+            Episode.fromRow(row),
+        ],
+      );
     final a = accountById(series.accountId);
     if (a == null) throw IPTVError.badConfig;
-    return SyncService(
+    final result = await SyncService(
       db,
       client: _client,
     ).episodes(a, password: _passwords[a.id], seriesId: series.streamId);
+    _organizedLibrary = null;
+    _allOrganizedLibrary = null;
+    notifyListeners();
+    return result;
   }
 
   Map<String, EpisodeProgress> episodeProgress(Item series) => db.read(
@@ -1032,6 +1219,11 @@ class LibraryModel extends ChangeNotifier {
   }
 
   /// Settings > "Sort favorites by name": the Favorites list is read again in the new order.
+  void setDownloadsNewestFirst(bool value) {
+    prefs.downloadsNewestFirst = value;
+    notifyListeners();
+  }
+
   void setFavoritesSortAZ(bool v) {
     prefs.favoritesSortAZ = v;
     if (selectedCategory == '__fav') scheduleSearch(immediate: true);
@@ -1064,7 +1256,10 @@ class LibraryModel extends ChangeNotifier {
   Future<void> clear(ClearKind kind) async {
     switch (kind) {
       case ClearKind.history:
-        db.write(UserData.clearHistory);
+        db.write((d) {
+          UserData.clearHistory(d);
+          d.execute('DELETE FROM library_watched');
+        });
       case ClearKind.favorites:
         db.write(UserData.clearFavorites);
       case ClearKind.images:

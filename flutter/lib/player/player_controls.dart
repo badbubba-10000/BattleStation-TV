@@ -263,6 +263,27 @@ class _PlayPause extends StatelessWidget {
 }
 
 /// The seek row and, under it, speed (movies), subtitles, audio, video scale and the sleep timer.
+/// Preserve full-size touch targets on portrait screens instead of squeezing
+/// the controls (including volume) outside the available width.
+class _UtilityLayout extends StatelessWidget {
+  const _UtilityLayout({required this.children, this.wrapAt = 700});
+  final double wrapAt;
+  final List<Widget> children;
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (_, size) => !isTelevision && size.maxWidth < wrapAt
+        ? Wrap(
+            alignment: WrapAlignment.spaceAround,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: children,
+          )
+        : Row(
+            mainAxisAlignment: MainAxisAlignment.spaceAround,
+            children: children,
+          ),
+  );
+}
+
 class PlayerBottomPanel extends StatelessWidget {
   const PlayerBottomPanel({
     super.key,
@@ -288,9 +309,19 @@ class PlayerBottomPanel extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         children: [
           PlayerSeekRow(model: model),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceAround,
+          _UtilityLayout(
+            wrapAt: model.mobileFullscreen ? 900 : 700,
             children: [
+              if (model.mobileFullscreen)
+                _Utility(
+                  label: model.fullscreen
+                      ? 'Exit fullscreen'
+                      : 'Enter fullscreen',
+                  icon: model.fullscreen
+                      ? Icons.fullscreen_exit
+                      : Icons.fullscreen,
+                  onTap: (_) => model.toggleFullscreen(),
+                ),
               if (!model.isLive)
                 _Utility(
                   label: l.playerSpeed,

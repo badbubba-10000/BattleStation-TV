@@ -1,8 +1,11 @@
+import 'package:iptvmac/ui/page_notice.dart';
 // Shared Interface Revolution controls, 2026. GPLv3.
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:iptvmac/app/library_model.dart';
 import 'package:iptvmac/bstv/identity.dart';
+
+import 'package:iptvmac/ui/settings_group.dart';
 
 import 'interface_layout.dart';
 import 'customization_profiles_screen.dart';
@@ -19,19 +22,84 @@ class InterfaceControls extends StatelessWidget {
         await model.applyBstvTheme(theme.withInterface(next));
       } catch (_) {
         if (context.mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
+          ScaffoldMessenger.of(context).showPageNotice(
             const SnackBar(content: Text('Could not save interface.')),
           );
         }
       }
     }
 
-    return Card(
-      child: ExpansionTile(
-        title: const Text('Navigation & interface'),
-        childrenPadding: const EdgeInsets.all(16),
-        children: [
+    return SettingsGroupGrid(children: [
+      SettingsGroup(title: 'Screen and television', spacing: style.spacing, children: [
           DropdownButtonFormField<String>(
+            isExpanded: true,
+            key: const Key('interface-presentation'),
+            initialValue: style.presentation,
+            decoration: const InputDecoration(labelText: 'Screen layout'),
+            items: const [
+              DropdownMenuItem(
+                value: 'adaptive',
+                child: Text('Adaptive (Streaming Hub on TV)'),
+              ),
+              DropdownMenuItem(
+                value: 'classic',
+                child: Text('Existing layout'),
+              ),
+              DropdownMenuItem(
+                value: 'streaming',
+                child: Text('Streaming Hub'),
+              ),
+            ],
+            onChanged: (v) {
+              if (v != null) apply(style.copyWith(presentation: v));
+            },
+          ),
+          DropdownButtonFormField<String>(
+            isExpanded: true,
+            key: const Key('tv-density'),
+            initialValue: style.tvDensity,
+            decoration: const InputDecoration(
+              labelText: 'Television interface density',
+            ),
+            items: const [
+              DropdownMenuItem(
+                value: 'extraCompact',
+                child: Text('Extra Compact'),
+              ),
+              DropdownMenuItem(value: 'compact', child: Text('Compact')),
+              DropdownMenuItem(value: 'standard', child: Text('Standard')),
+              DropdownMenuItem(value: 'large', child: Text('Large')),
+              DropdownMenuItem(value: 'extraLarge', child: Text('Extra Large')),
+            ],
+            onChanged: (v) {
+              if (v != null) apply(style.copyWith(tvDensity: v));
+            },
+          ),
+          Text('TV focus thickness: ${style.focusWidth.toStringAsFixed(1)}'),
+          Slider(
+            key: const Key('tv-focus-width'),
+            min: 1,
+            max: 4,
+            divisions: 6,
+            value: style.focusWidth,
+            onChanged: (v) => apply(style.copyWith(focusWidth: v)),
+          ),
+          Text('TV focus corners: ${style.focusRadius.round()}'),
+          Slider(
+            min: 0,
+            max: 24,
+            divisions: 12,
+            value: style.focusRadius,
+            onChanged: (v) => apply(style.copyWith(focusRadius: v)),
+          ),
+          const Text(
+            'TV focus color uses Individual interface colors → Focus. Changes affect TV only. Existing dashboard layouts are preserved.',
+          ),
+
+      ]),
+      SettingsGroup(title: 'Navigation appearance', spacing: style.spacing, children: [
+          DropdownButtonFormField<String>(
+            isExpanded: true,
             key: const Key('interface-navigation'),
             initialValue: style.navigation,
             decoration: const InputDecoration(labelText: 'Navigation'),
@@ -43,16 +111,19 @@ class InterfaceControls extends StatelessWidget {
               if (v != null) apply(style.copyWith(navigation: v));
             },
           ),
-          const SizedBox(height: 12),
-          const Text('Navigation position: Left, Right, Top, Bottom, or Adaptive'),
-          const SizedBox(height: 12),
+          const Text(
+            'Navigation position: Left, Right, Top, Bottom, or Adaptive',
+          ),
           Text('Sidebar width: ${style.sidebarWidth.round()} px'),
           Slider(
-            min: 72, max: 360, divisions: 24,
+            min: 72,
+            max: 360,
+            divisions: 24,
             value: style.sidebarWidth,
             onChanged: (v) => apply(style.copyWith(sidebarWidth: v)),
           ),
           DropdownButtonFormField<String>(
+            isExpanded: true,
             key: const Key('navigation-label-style'),
             initialValue: style.navDisplay,
             decoration: const InputDecoration(labelText: 'Navigation buttons'),
@@ -61,74 +132,117 @@ class InterfaceControls extends StatelessWidget {
               DropdownMenuItem(value: 'icons', child: Text('Icons only')),
               DropdownMenuItem(value: 'text', child: Text('Text only')),
             ],
-            onChanged: (v) { if (v != null) apply(style.copyWith(navDisplay: v)); },
+            onChanged: (v) {
+              if (v != null) apply(style.copyWith(navDisplay: v));
+            },
           ),
-          const SizedBox(height: 12),
+      ]),
+      SettingsGroup(title: 'Navigation visibility', spacing: style.spacing, children: [
           const Text('Visible navigation items (Settings cannot be hidden)'),
           for (final (index, label) in const <String>[
-            'Home', 'Live TV', 'TV Guide', 'Movies', 'Series',
-            'Downloads', 'DVR', 'Favorites', 'Customize', 'Settings', 'Cloud Sync',
+            'Home',
+            'Live TV',
+            'TV Guide',
+            'Movies',
+            'Series',
+            'Downloads',
+            'DVR',
+            'Favorites',
+            'Customize',
+            'Settings',
+            'Cloud Sync',
           ].indexed)
-            if (index != 9 && (index != 2 || showTvGuide))
+            if (index != 8 && index != 9 && (index != 2 || showTvGuide))
               SwitchListTile(
                 dense: true,
                 title: Text(label),
                 value: !style.hiddenNavigation.contains(index),
                 onChanged: (enabled) {
                   final hidden = [...style.hiddenNavigation];
-                  if (enabled) { hidden.remove(index); }
-                  else if (!hidden.contains(index)) { hidden.add(index); }
+                  if (enabled) {
+                    hidden.remove(index);
+                  } else if (!hidden.contains(index)) {
+                    hidden.add(index);
+                  }
                   apply(style.copyWith(hiddenNavigation: hidden));
                 },
               ),
-          const Text('Navigation ordering'),
+      ]),
+      SettingsGroup(title: 'Navigation ordering', spacing: style.spacing, children: [
           for (final (index, label) in const <String>[
-            'Home', 'Live TV', 'TV Guide', 'Movies', 'Series',
-            'Downloads', 'DVR', 'Favorites', 'Customize', 'Settings', 'Cloud Sync',
+            'Home',
+            'Live TV',
+            'TV Guide',
+            'Movies',
+            'Series',
+            'Downloads',
+            'DVR',
+            'Favorites',
+            'Customize',
+            'Settings',
+            'Cloud Sync',
           ].indexed)
-            if (!style.hiddenNavigation.contains(index) && (index != 2 || showTvGuide))
+            if (index != 8 && !style.hiddenNavigation.contains(index) &&
+                (index != 2 || showTvGuide))
               ListTile(
                 dense: true,
                 title: Text(label),
-                trailing: Wrap(children: [
-                  IconButton(
-                    tooltip: 'Move up', icon: const Icon(Icons.arrow_upward),
-                    onPressed: () {
-                      final order = [...style.navigationOrder,
-                        for (var i = 0; i < 11; i++)
-                          if (!style.navigationOrder.contains(i)) i];
-                      final at = order.indexOf(index);
-                      if (at > 0) {
-                        final other = order[at - 1];
-                        order[at - 1] = index; order[at] = other;
-                        apply(style.copyWith(navigationOrder: order));
-                      }
-                    },
-                  ),
-                  IconButton(
-                    tooltip: 'Move down', icon: const Icon(Icons.arrow_downward),
-                    onPressed: () {
-                      final order = [...style.navigationOrder,
-                        for (var i = 0; i < 11; i++)
-                          if (!style.navigationOrder.contains(i)) i];
-                      final at = order.indexOf(index);
-                      if (at >= 0 && at < order.length - 1) {
-                        final other = order[at + 1];
-                        order[at + 1] = index; order[at] = other;
-                        apply(style.copyWith(navigationOrder: order));
-                      }
-                    },
-                  ),
-                ]),
+                trailing: Wrap(
+                  children: [
+                    IconButton(
+                      tooltip: 'Move up',
+                      icon: const Icon(Icons.arrow_upward),
+                      onPressed: () {
+                        final order = [
+                          ...style.navigationOrder,
+                          for (var i = 0; i < 11; i++)
+                            if (!style.navigationOrder.contains(i)) i,
+                        ];
+                        final at = order.indexOf(index);
+                        if (at > 0) {
+                          final other = order[at - 1];
+                          order[at - 1] = index;
+                          order[at] = other;
+                          apply(style.copyWith(navigationOrder: order));
+                        }
+                      },
+                    ),
+                    IconButton(
+                      tooltip: 'Move down',
+                      icon: const Icon(Icons.arrow_downward),
+                      onPressed: () {
+                        final order = [
+                          ...style.navigationOrder,
+                          for (var i = 0; i < 11; i++)
+                            if (!style.navigationOrder.contains(i)) i,
+                        ];
+                        final at = order.indexOf(index);
+                        if (at >= 0 && at < order.length - 1) {
+                          final other = order[at + 1];
+                          order[at + 1] = index;
+                          order[at] = other;
+                          apply(style.copyWith(navigationOrder: order));
+                        }
+                      },
+                    ),
+                  ],
+                ),
               ),
           TextButton(
-            onPressed: () => apply(style.copyWith(
-              navigation: 'adaptive', sidebarWidth: 220,
-              navDisplay: 'both', hiddenNavigation: [], navigationOrder: [],
-            )),
+            onPressed: () => apply(
+              style.copyWith(
+                navigation: 'adaptive',
+                sidebarWidth: 220,
+                navDisplay: 'both',
+                hiddenNavigation: [],
+                navigationOrder: [],
+              ),
+            ),
             child: const Text('Reset navigation to defaults'),
           ),
-          Text('Dashboard margins: ${style.spacing.round()}'),
+      ]),
+      SettingsGroup(title: 'Spacing, shape and motion', spacing: style.spacing, children: [
+          Text('Dashboard margins / workspace spacing: ${style.spacing.round()}'),
           Slider(
             value: style.spacing,
             min: 4,
@@ -157,6 +271,8 @@ class InterfaceControls extends StatelessWidget {
             value: style.reducedMotion,
             onChanged: (v) => apply(style.copyWith(reducedMotion: v)),
           ),
+      ]),
+      SettingsGroup(title: 'Saved layouts', spacing: style.spacing, children: [
           TextButton(
             onPressed: () async {
               String name = 'My custom preset';
@@ -191,7 +307,7 @@ class InterfaceControls extends StatelessWidget {
                 );
               } catch (_) {
                 if (context.mounted) {
-                  ScaffoldMessenger.of(context).showSnackBar(
+                  ScaffoldMessenger.of(context).showPageNotice(
                     const SnackBar(
                       content: Text(
                         'Could not save custom preset. Check its name and the 12-profile limit.',
@@ -221,7 +337,7 @@ class InterfaceControls extends StatelessWidget {
                       await model.applyBstvTheme(previous);
                     } catch (_) {
                       if (context.mounted) {
-                        ScaffoldMessenger.of(context).showSnackBar(
+                        ScaffoldMessenger.of(context).showPageNotice(
                           const SnackBar(
                             content: Text(
                               'Previous layout could not be restored.',
@@ -233,8 +349,7 @@ class InterfaceControls extends StatelessWidget {
                   },
             child: const Text('Restore Previous Layout'),
           ),
-        ],
-      ),
-    );
+      ]),
+    ]);
   }
 }

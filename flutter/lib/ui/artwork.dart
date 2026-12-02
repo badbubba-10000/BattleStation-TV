@@ -1,3 +1,7 @@
+import 'package:provider/provider.dart';
+import 'package:iptvmac/app/artwork_cache.dart';
+import 'package:iptvmac/ui/demo_session.dart';
+
 import 'dart:math';
 
 import 'package:cached_network_image/cached_network_image.dart';
@@ -14,12 +18,22 @@ Uri? artUri(String? raw) {
   final safe = safeImageUrl(raw);
   if (safe != null || !(kDebugMode && _demoImages)) return safe;
   final u = Uri.tryParse(raw?.trim() ?? '');
-  return u != null && (u.scheme == 'http' || u.scheme == 'https') && u.host.isNotEmpty ? u : null;
+  return u != null &&
+          (u.scheme == 'http' || u.scheme == 'https') &&
+          u.host.isNotEmpty
+      ? u
+      : null;
 }
 
 /// An image that fades in when it has loaded; [placeholder] shows before that, on an error and when there is no address.
 class ArtworkImage extends StatelessWidget {
-  const ArtworkImage({super.key, required this.url, required this.placeholder, this.maxPixel = 480, this.fit = BoxFit.cover});
+  const ArtworkImage({
+    super.key,
+    required this.url,
+    required this.placeholder,
+    this.maxPixel = 480,
+    this.fit = BoxFit.cover,
+  });
 
   final Uri? url;
   final Widget placeholder;
@@ -31,6 +45,7 @@ class ArtworkImage extends StatelessWidget {
     final u = url;
     if (u == null) return placeholder;
     return CachedNetworkImage(
+      cacheManager: artworkCache,
       imageUrl: u.toString(),
       fit: fit,
       memCacheWidth: maxPixel,
@@ -49,10 +64,18 @@ class Monogram extends StatelessWidget {
   final double fontSize;
 
   static String initials(String name) {
-    final words = name.split(RegExp(r'[^\p{L}\p{N}]+', unicode: true)).where((w) => w.isNotEmpty);
-    final letters = words.take(2).map((w) => String.fromCharCode(w.runes.first)).join();
+    final words = name
+        .split(RegExp(r'[^\p{L}\p{N}]+', unicode: true))
+        .where((w) => w.isNotEmpty);
+    final letters = words
+        .take(2)
+        .map((w) => String.fromCharCode(w.runes.first))
+        .join();
     final t = name.trim();
-    return (letters.isEmpty ? (t.isEmpty ? '' : String.fromCharCode(t.runes.first)) : letters).toUpperCase();
+    return (letters.isEmpty
+            ? (t.isEmpty ? '' : String.fromCharCode(t.runes.first))
+            : letters)
+        .toUpperCase();
   }
 
   /// Teal to broadcast blue, quiet enough for a wall of them; stable across launches (djb2 like the Apple apps).
@@ -66,6 +89,52 @@ class Monogram extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (context.read<DemoSession?>() != null) {
+      final h = (hue(name) * 530) % 360;
+      return DecoratedBox(
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [
+              HSVColor.fromAHSV(1, h, .65, .63).toColor(),
+              const Color(0xff121522),
+            ],
+          ),
+        ),
+        child: Center(
+          child: Padding(
+            padding: const EdgeInsets.all(6),
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Icon(
+                    Icons.movie_filter_outlined,
+                    color: Colors.white,
+                    size: 34,
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    name,
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 18,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  const Text(
+                    'FICTIONAL',
+                    style: TextStyle(color: Colors.white70, fontSize: 10),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+    }
     final h = hue(name) * 360, h2 = (hue(name) + 0.03) % 1 * 360;
     return ExcludeSemantics(
       child: DecoratedBox(
@@ -73,7 +142,10 @@ class Monogram extends StatelessWidget {
           gradient: LinearGradient(
             begin: Alignment.topLeft,
             end: Alignment.bottomRight,
-            colors: [HSVColor.fromAHSV(1, h, 0.42, 0.66).toColor(), HSVColor.fromAHSV(1, h2, 0.55, 0.40).toColor()],
+            colors: [
+              HSVColor.fromAHSV(1, h, 0.42, 0.66).toColor(),
+              HSVColor.fromAHSV(1, h2, 0.55, 0.40).toColor(),
+            ],
           ),
         ),
         child: Center(
@@ -81,7 +153,15 @@ class Monogram extends StatelessWidget {
             padding: const EdgeInsets.all(4),
             child: FittedBox(
               fit: BoxFit.scaleDown,
-              child: Text(initials(name), maxLines: 1, style: TextStyle(color: Colors.white, fontSize: min(fontSize, 40), fontWeight: FontWeight.w600)),
+              child: Text(
+                initials(name),
+                maxLines: 1,
+                style: TextStyle(
+                  color: Colors.white,
+                  fontSize: min(fontSize, 40),
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
             ),
           ),
         ),

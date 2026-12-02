@@ -1,6 +1,21 @@
 /// Dart port of `Sources/IPTVCore/DownloadNaming.swift`: a safe, unused file name for a download.
 abstract final class DownloadNaming {
-  static const videoExtensions = {'mp4', 'mkv', 'avi', 'mov', 'm4v', 'ts', 'webm', 'flv', 'wmv', 'mpg', 'mpeg', 'm2ts', 'mts', '3gp'};
+  static const videoExtensions = {
+    'mp4',
+    'mkv',
+    'avi',
+    'mov',
+    'm4v',
+    'ts',
+    'webm',
+    'flv',
+    'wmv',
+    'mpg',
+    'mpeg',
+    'm2ts',
+    'mts',
+    '3gp',
+  };
 
   static final _bad = RegExp(r'[/\\:?*"<>|\u0000-\u001F\u007F-\u009F]');
   static final _trim = RegExp(r'^[.\s]+|[.\s]+$');
@@ -13,7 +28,11 @@ abstract final class DownloadNaming {
   }
 
   /// "title.ext" ("title (2).ext" when taken). [taken] answers whether a name exists.
-  static String fileName({required String title, String? ext, required bool Function(String) taken}) {
+  static String fileName({
+    required String title,
+    String? ext,
+    required bool Function(String) taken,
+  }) {
     var base = title.replaceAll(_bad, '-').replaceAll(_trim, '');
     if (base.isEmpty) base = 'download';
     base = String.fromCharCodes(base.runes.take(120));
@@ -37,7 +56,13 @@ abstract final class DownloadNaming {
   static int _utf8Length(List<int> runes) {
     var n = 0;
     for (final r in runes) {
-      n += r < 0x80 ? 1 : r < 0x800 ? 2 : r < 0x10000 ? 3 : 4;
+      n += r < 0x80
+          ? 1
+          : r < 0x800
+          ? 2
+          : r < 0x10000
+          ? 3
+          : 4;
     }
     return n;
   }

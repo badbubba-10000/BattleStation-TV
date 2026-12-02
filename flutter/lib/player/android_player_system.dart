@@ -21,6 +21,7 @@ class AndroidPlayerSystem extends PlayerSystem {
   static const _channel = MethodChannel('tv.battlestation.bstv/pip');
   final _session = PlayerMediaSession();
   bool _awake = false;
+  bool? _portraitLock, _beforeFullscreenLock;
 
   Future<dynamic> _fromNative(MethodCall call) async {
     switch (call.method) {
@@ -33,22 +34,61 @@ class AndroidPlayerSystem extends PlayerSystem {
 
   @override
   Future<void> enter({required bool lockLandscape}) async {
-    if (!isTelevision) unawaited(_channel.invokeMethod<void>('requestNotificationPermission').catchError((Object _) {})); // Android 13+: the playback notification needs it
+    if (!isTelevision) {
+      unawaited(
+        _channel
+            .invokeMethod<void>('requestNotificationPermission')
+            .catchError((Object _) {}),
+      ); // Android 13+: the playback notification needs it
+    }
     if (isTelevision) return; // a TV has no system bars to hide and is always landscape: no "Viewing full screen" prompt
-    await SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
-    if (lockLandscape) await SystemChrome.setPreferredOrientations([DeviceOrientation.landscapeLeft, DeviceOrientation.landscapeRight]);
+    await SystemChrome.setEnabledSystemUIMode(
+      lockLandscape ? SystemUiMode.immersiveSticky : SystemUiMode.edgeToEdge,
+    );
+    if (lockLandscape) {
+      await SystemChrome.setPreferredOrientations([
+        DeviceOrientation.landscapeLeft,
+        DeviceOrientation.landscapeRight,
+      ]);
+    }
   }
 
   @override
-  Future<void> setPortrait(bool portrait) => SystemChrome.setPreferredOrientations(
-      portrait ? [DeviceOrientation.portraitUp] : [DeviceOrientation.landscapeLeft, DeviceOrientation.landscapeRight]);
+  Future<void> setPortrait(bool portrait) async {
+    if (isTelevision) return;
+    _portraitLock = portrait;
+    await SystemChrome.setPreferredOrientations(
+      portrait
+          ? [DeviceOrientation.portraitUp]
+          : [DeviceOrientation.landscapeLeft, DeviceOrientation.landscapeRight],
+    );
+  }
+
+  @override
+  Future<void> setFullscreen(bool on) async {
+    if (isTelevision) return;
+    if (on) _beforeFullscreenLock = _portraitLock;
+    await SystemChrome.setEnabledSystemUIMode(
+      on ? SystemUiMode.immersiveSticky : SystemUiMode.edgeToEdge,
+    );
+    final lock = on ? false : _beforeFullscreenLock;
+    await SystemChrome.setPreferredOrientations(
+      lock == null
+          ? []
+          : lock
+          ? [DeviceOrientation.portraitUp]
+          : [DeviceOrientation.landscapeLeft, DeviceOrientation.landscapeRight],
+    );
+  }
 
   @override
   Future<void> exit() async {
     updatePip(aspect: 0, playing: false, autoEnter: false);
     setAwake(false);
     await SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
-    await SystemChrome.setPreferredOrientations(const []); // the previous orientation rules are the app's own: no restriction
+    await SystemChrome.setPreferredOrientations(
+      const [],
+    ); // the previous orientation rules are the app's own: no restriction
   }
 
   @override
@@ -68,10 +108,18 @@ class AndroidPlayerSystem extends PlayerSystem {
   }
 
   @override
-  void setBrightness(double v) => unawaited(ScreenBrightness.instance.setApplicationScreenBrightness(v).catchError((Object _) {}));
+  void setBrightness(double v) => unawaited(
+    ScreenBrightness.instance
+        .setApplicationScreenBrightness(v)
+        .catchError((Object _) {}),
+  );
 
   @override
-  void restoreBrightness() => unawaited(ScreenBrightness.instance.resetApplicationScreenBrightness().catchError((Object _) {}));
+  void restoreBrightness() => unawaited(
+    ScreenBrightness.instance.resetApplicationScreenBrightness().catchError(
+      (Object _) {},
+    ),
+  );
 
   @override
   Future<double?> volume() async {
@@ -83,7 +131,9 @@ class AndroidPlayerSystem extends PlayerSystem {
   }
 
   @override
-  void setVolume(double v) => unawaited(VolumeController.instance.setVolume(v).catchError((Object _) {}));
+  void setVolume(double v) => unawaited(
+    VolumeController.instance.setVolume(v).catchError((Object _) {}),
+  );
 
   @override
   Future<bool> isPipSupported() async {
@@ -97,15 +147,31 @@ class AndroidPlayerSystem extends PlayerSystem {
   @override
   Future<bool> enterPip({required double aspect, required bool playing}) async {
     try {
-      return await _channel.invokeMethod<bool>('enter', {'aspect': aspect, 'playing': playing}) ?? false;
+      return await _channel.invokeMethod<bool>('enter', {
+            'aspect': aspect,
+            'playing': playing,
+          }) ??
+          false;
     } catch (_) {
       return false;
     }
   }
 
   @override
-  void updatePip({required double aspect, required bool playing, required bool autoEnter}) {
-    unawaited(_channel.invokeMethod<void>('update', {'aspect': aspect, 'playing': playing, 'autoEnter': autoEnter}).catchError((Object _) {}));
+  void updatePip({
+    required double aspect,
+    required bool playing,
+    required bool autoEnter,
+  }) {
+    unawaited(
+      _channel
+          .invokeMethod<void>('update', {
+            'aspect': aspect,
+            'playing': playing,
+            'autoEnter': autoEnter,
+          })
+          .catchError((Object _) {}),
+    );
   }
 
   @override

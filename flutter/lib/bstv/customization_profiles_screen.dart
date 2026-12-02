@@ -1,5 +1,9 @@
+import 'package:iptvmac/ui/page_notice.dart';
+import 'package:iptvmac/ui/tv.dart';
+import 'background_theme_file.dart';
+import 'core_services.dart';
+
 // BattleStation TV profile management. GPLv3.
-import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
@@ -8,10 +12,10 @@ import 'package:iptvmac/app/library_model.dart';
 
 import 'theme_package.dart';
 import 'dashboard_editor.dart';
-import 'dashboard_model.dart';
 
 class CustomizationProfilesScreen extends StatelessWidget {
-  const CustomizationProfilesScreen({super.key});
+  const CustomizationProfilesScreen({super.key, this.embedded = false});
+  final bool embedded;
   Future<String?> _name(BuildContext context, String initial) async {
     String value = initial;
     return showDialog<String>(
@@ -48,7 +52,7 @@ class CustomizationProfilesScreen extends StatelessWidget {
       await action();
     } catch (_) {
       if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
+        ScaffoldMessenger.of(context).showPageNotice(
           const SnackBar(
             content: Text(
               'Could not apply profile. The previous customization was preserved.',
@@ -80,12 +84,13 @@ class CustomizationProfilesScreen extends StatelessWidget {
       final file = await FilePicker.pickFile(type: FileType.any);
       if (file == null) return;
       final length = await file.length();
-      if (length == null || length > BstvThemePackage.maxBytes) {
+      if (length == null || length > BackgroundThemeFile.maxBytes) {
         throw const FormatException('Theme too large');
       }
-      final theme = BstvThemePackage.decode(
-        utf8.decode(await file.readAsBytes()),
+      final prepared = await BackgroundThemeFile.prepare(
+        await file.readAsBytes(),
       );
+      final theme = prepared.theme;
       if (!context.mounted) return;
       final accepted = await showDialog<bool>(
         context: context,
@@ -107,7 +112,14 @@ class CustomizationProfilesScreen extends StatelessWidget {
         ),
       );
       if (accepted == true && context.mounted) {
-        await _add(context, model, theme: theme, initial: 'Imported profile');
+        final name = await _name(context, 'Imported profile');
+        if (name == null || !context.mounted) return;
+        await prepared.commit(
+          context.read<CoreServices>().backgroundAssets,
+          (value) => model.applyCustomizationProfiles(
+            model.prefs.customizationProfiles.add(name, theme: value),
+          ),
+        );
       }
     });
   }
@@ -117,8 +129,11 @@ class CustomizationProfilesScreen extends StatelessWidget {
     final model = context.watch<LibraryModel>(),
         profiles = model.prefs.customizationProfiles;
     return Scaffold(
-      appBar: AppBar(title: const Text('Customization Profiles')),
+      appBar: embedded
+          ? null
+          : AppBar(title: const Text('Customization Profiles')),
       body: ListView(
+        scrollCacheExtent: tvCache(1200),
         padding: const EdgeInsets.all(20),
         children: [
           Wrap(
@@ -217,9 +232,12 @@ class CustomizationProfilesScreen extends StatelessWidget {
                                 context,
                                 MaterialPageRoute<void>(
                                   builder: (_) => DashboardEditor(
-                                    initialDevice: dashboardDevice(
-                                      MediaQuery.sizeOf(context).width,
-                                    ),
+                                    initialDevice: model.prefs
+                                        .dashboardLayoutDevice(
+                                          MediaQuery.sizeOf(context).width,
+                                          MediaQuery.sizeOf(context)
+                                              .shortestSide,
+                                        ),
                                   ),
                                 ),
                               );
@@ -246,7 +264,10 @@ class CustomizationProfilesScreen extends StatelessWidget {
                               type: FileType.custom,
                               allowedExtensions: ['bstvtheme'],
                               mimeType: 'application/json',
-                              bytes: utf8.encode(profile.theme.encode()),
+                              bytes: await BackgroundThemeFile.export(
+                                profile.theme,
+                                context.read<CoreServices>().backgroundAssets,
+                              ),
                             );
                           }),
                           child: const Text('Export'),

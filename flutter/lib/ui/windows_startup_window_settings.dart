@@ -1,3 +1,4 @@
+import 'package:iptvmac/ui/page_notice.dart';
 // Windows-only user-selected launch dimensions; no Android UI or behavior changes.
 import 'dart:io';
 import 'package:flutter/material.dart';
@@ -65,7 +66,7 @@ class _WindowsStartupWindowSettingsState extends State<WindowsStartupWindowSetti
         final result = await Process.run('reg.exe', ['add', _key, '/v', entry.key, '/t', 'REG_DWORD', '/d', '${entry.value}', '/f']);
         if (result.exitCode != 0) throw StateError('Windows rejected ${entry.key}');
       }
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('Startup size saved. Close and reopen the app to apply.')));
+      if (mounted) ScaffoldMessenger.of(context).showPageNotice(const SnackBar(content:Text('Startup size saved. Close and reopen the app to apply.')));
     } catch (_) { if (mounted) setState(() => _error = 'Could not save Windows window preferences.'); }
     finally { if(mounted) setState(() => _busy=false); }
   }

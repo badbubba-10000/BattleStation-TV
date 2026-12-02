@@ -1,3 +1,4 @@
+import 'package:iptvmac/ui/adaptive_navigation.dart';
 // Shared navigation destinations for the main shell and in-player EPG preview.
 // The preview is a separate Navigator route; requests go to the existing shell.
 import 'package:flutter/material.dart';
@@ -23,7 +24,7 @@ class BstvPreviewNavigation {
     ('Downloads', Icons.download_outlined),
     ('DVR', Icons.radio_button_checked),
     ('Favorites', Icons.favorite_outline),
-    ('Customize', Icons.dashboard_customize_outlined),
+    ('Settings', Icons.settings_outlined),
     ('Settings', Icons.settings_outlined),
     ('Cloud Sync', Icons.cloud_sync_outlined),
   ];
@@ -52,17 +53,22 @@ class BstvPreviewSidebar extends StatelessWidget {
   Widget build(BuildContext context) => Material(
     color: Theme.of(context).colorScheme.surface,
     child: SizedBox(
-      width: compact ? 94 : 220,
+      width: compact ? responsiveRailWidth(context, MediaQuery.sizeOf(context).width,
+          94, BstvPreviewNavigation.destinations.map((item) => item.$1),
+          Theme.of(context).textTheme.bodyMedium) : 220,
       child: SafeArea(
         child: ListView(
           children: [
             for (final (index, destination)
                 in BstvPreviewNavigation.destinations.indexed)
+              if (index != 8)
               ListTile(
                 key: ValueKey('preview-nav-$index'),
-                leading: Icon(destination.$2),
-                title: compact ? null : Text(destination.$1),
-                subtitle: compact ? Text(destination.$1, maxLines: 2) : null,
+                contentPadding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                title: Tooltip(message: destination.$1, excludeFromSemantics: true,
+                  child: AdaptiveNavigationContent(label: destination.$1,
+                    icon: destination.$2, horizontal: !compact,
+                    style: Theme.of(context).textTheme.bodyMedium)),
                 selected: index == 2,
                 onTap: () => onNavigate(index),
               ),

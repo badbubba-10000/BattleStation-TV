@@ -357,9 +357,32 @@ class DashboardEditorModel extends ChangeNotifier {
       widgets: draft.widgets.where((w) => w.id != id).toList(),
     ),
   );
+
+  /// Explicit remote/keyboard alternative to dragging rows across one another.
+  void reorder(String id, int delta) {
+    final rows = [...draft.widgets]
+      ..sort((a, b) {
+        final y = a.y.compareTo(b.y);
+        return y != 0 ? y : a.x.compareTo(b.x);
+      });
+    if (rows.any((w) => w.locked)) return;
+    final index = rows.indexWhere((w) => w.id == id),
+        next = rows.indexWhere((w) => w.id == id) + delta;
+    if (index < 0 || next < 0 || next >= rows.length) return;
+    rows.insert(next, rows.removeAt(index));
+    double y = 0;
+    final placed = <DashboardInstance>[];
+    for (final row in rows) {
+      placed.add(row.copyWith(y: y));
+      y += row.height + 12;
+    }
+    _change(DashboardLayout(device: draft.device, widgets: placed));
+  }
+
   void arrange() => _change(arrangeDashboard(draft));
-  void reset() =>
-      _change(arrangeDashboard(DashboardLayout.defaults(draft.device)));
+  void reset({DashboardLayout? defaults}) => _change(
+    defaults ?? arrangeDashboard(DashboardLayout.defaults(draft.device)),
+  );
   void undo() {
     if (!canUndo) return;
     _redo.add(draft);

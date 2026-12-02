@@ -1,3 +1,4 @@
+import 'package:iptvmac/app/factory_reset.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:iptvmac/app/update_manager.dart';
 
@@ -12,7 +13,7 @@ import 'package:iptvmac/bstv/guide_service.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:flutter_cache_manager/flutter_cache_manager.dart';
+import 'package:iptvmac/app/artwork_cache.dart';
 import 'package:iptvmac/app/app.dart';
 import 'package:iptvmac/app/demo_seed.dart';
 import 'package:iptvmac/app/device.dart';
@@ -38,12 +39,36 @@ Future<void> main(List<String> arguments) async {
     // ignore: invalid_use_of_visible_for_testing_member
     SharedPreferences.setMockInitialValues({});
   }
-  if (!Platform.isWindows) MediaKit.ensureInitialized(); // Windows loads libmpv with the first picture (MediaKitEngine): the app opens lighter and faster
+  if (!Platform.isWindows && !Platform.isLinux) MediaKit.ensureInitialized(); // Desktop loads libmpv with the first picture (MediaKitEngine).
   final dir = smokeTest
       ? await Directory.systemTemp.createTemp('bstv-smoke-')
       : await Directory(
           '${(await getApplicationSupportDirectory()).path}/${BstvIdentity.storageFolder}',
         ).create(recursive: true);
+  if (!smokeTest) {
+    try {
+      await FactoryReset.applyPending(
+        dir,
+        await SharedPreferences.getInstance(),
+      );
+    } catch (_) {
+      runApp(
+        const MaterialApp(
+          home: Scaffold(
+            body: Center(
+              child: Padding(
+                padding: EdgeInsets.all(24),
+                child: Text(
+                  'Factory reset could not finish. Close and reopen the application to retry. No normal session was opened.',
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      return;
+    }
+  }
   final path = '${dir.path}/iptv.sqlite';
   AppDatabase db;
   String? movedAside, failure;
@@ -56,8 +81,9 @@ Future<void> main(List<String> arguments) async {
     db = AppDatabase.memory();
     failure = e.toString();
   }
-  isDesktop = Platform.isWindows;
+  isDesktop = desktopPlatform(defaultTargetPlatform);
   isTelevision = await detectTelevision();
+  detectedLayoutProfile = await detectLayoutProfile();
   if (isTelevision) {
     await SystemChrome.setEnabledSystemUIMode(
       SystemUiMode.immersiveSticky,
@@ -77,9 +103,17 @@ Future<void> main(List<String> arguments) async {
         : '${package.version}+${package.buildNumber}',
     onClearImages: () async {
       PaintingBinding.instance.imageCache.clear();
-      await DefaultCacheManager().emptyCache();
+      await artworkCache.emptyCache();
     },
   );
+  try {
+    await model.prefs.migrateAppearanceProfiles();
+    if (!smokeTest) {
+      await model.updateAppearance.applyPending(model.appVersion);
+    }
+  } catch (_) {
+    failure ??= 'Appearance migration could not be saved. Existing preferences were retained.';
+  }
   if (failure != null) model.syncMessage = failure;
   await model.loadAccounts(); // before the first frame: a returning user must not see the welcome screen for an instant
   final downloads = smokeTest
@@ -121,6 +155,15 @@ Future<void> main(List<String> arguments) async {
     }
     await core.dvr.prepareForUpdate();
   };
+  if (!smokeTest && failure == null && featureStorageAvailable) {
+    FactoryReset.request = (keepAccounts) async {
+      if (model.syncing || downloads.entries.any((e) => e.active)) {
+        throw StateError('Finish or cancel active transfers first.');
+      }
+      await UpdateLifecycle.prepare?.call();
+      await FactoryReset.queue(dir, keepAccounts);
+    };
+  }
   final app = IptvApp(model: model, downloads: downloads, core: core);
   runApp(
     smokeTest

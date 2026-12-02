@@ -239,6 +239,18 @@ void main() {
       expect(find.byTooltip('Play'), findsNothing);
       await tester.tap(find.byTooltip('Remove from the list'));
       await go(tester);
+
+      // Missing media may reside on temporarily disconnected storage.
+      // Cancelling must preserve its download record.
+      await tester.tap(find.text('Cancel'));
+      await go(tester);
+      expect(s.downloads.entries, hasLength(1));
+
+      // Confirm removal of the missing download.
+      await tester.tap(find.byTooltip('Remove from the list'));
+      await go(tester);
+      await tester.tap(find.text('Delete file').last);
+      await go(tester);
       expect(s.downloads.entries, isEmpty);
     });
 
@@ -249,7 +261,8 @@ void main() {
       s.engine.progress(s.engine.lastId, 400000000, 1400000000);
       await s.h.pumpApp(tester, downloads: s.downloads, locale: const Locale('he'), textScale: 2);
       await go(tester);
-      await tester.tap(find.byIcon(Icons.bookmarks_outlined).last);
+      // Tap the destination, since its badge can cover the decorative icon.
+      await tester.tap(find.ancestor(of: find.byIcon(Icons.bookmarks_outlined).last, matching: find.byType(NavigationDestination)));
       await go(tester);
       await tester.tap(find.byKey(const Key('downloads-action')));
       await go(tester);

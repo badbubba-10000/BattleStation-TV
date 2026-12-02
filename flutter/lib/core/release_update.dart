@@ -68,6 +68,19 @@ class UpdateVersion implements Comparable<UpdateVersion> {
       r'^v?(\d{1,6})\.(\d{1,6})\.(\d{1,6})(?:-([0-9A-Za-z.-]+))?(?:\+(\d{1,9}))?$',
     ).firstMatch(value);
     if (m == null) throw const FormatException('Invalid release version');
+    final identifiers = (m[4] ?? '').split('.');
+    if (m[4] != null &&
+        identifiers.any(
+          (v) =>
+              v.isEmpty ||
+              !RegExp(r'^[0-9A-Za-z-]+$').hasMatch(v) ||
+              (RegExp(r'^[0-9]+$').hasMatch(v) &&
+                  v.length > 1 &&
+                  v.startsWith('0')),
+        )) {
+      throw const FormatException('Invalid prerelease identifier');
+    }
+
     return UpdateVersion(
       int.parse(m[1]!),
       int.parse(m[2]!),
@@ -162,15 +175,42 @@ class AppRelease {
     if (data['draft'] != false) return null;
     final tag = UpdateVersion.parse('${data['tag_name']}');
     final assets = (data['assets'] as List? ?? []).whereType<Map>().toList();
-    final extension = platform == 'windows' ? '-Setup.exe' : '.apk';
-    final pattern = RegExp(
-      '^${RegExp.escape(identity.prefix)}-${RegExp.escape(tag.core)}-Build-([0-9]{1,9})${RegExp.escape(extension)}\$',
+    if (!{
+      'windows',
+      'linux',
+      'android',
+      'android-mobile',
+      'android-tv',
+    }.contains(platform)) {
+      throw const UpdateFailure('Unsupported update platform.');
+    }
+    final buildMarker = platform == 'linux' ? 'Build' : 'Build-';
+    RegExp packagePattern(String suffix) => RegExp(
+      '^${RegExp.escape(identity.prefix)}-${RegExp.escape(tag.core)}-${buildMarker}([0-9]{1,9})${RegExp.escape(suffix)}\$',
     );
-    final candidates = assets
+    final variant = switch (platform) {
+      'android-tv' => '-Android-TV.apk',
+      'android-mobile' => '-Android-Mobile.apk',
+      'windows' => '-Setup.exe',
+      'linux' => '-Linux-amd64.deb',
+      _ => '.apk',
+    };
+    var pattern = packagePattern(variant);
+    var candidates = assets
         .where(
           (a) => a['name'] is String && pattern.hasMatch(a['name'] as String),
         )
         .toList();
+    // A legacy universal APK remains a valid migration fallback. Never select
+    // the other dedicated variant, and keep legacy clients on the universal asset.
+    if (candidates.isEmpty && platform.startsWith('android-')) {
+      pattern = packagePattern('.apk');
+      candidates = assets
+          .where(
+            (a) => a['name'] is String && pattern.hasMatch(a['name'] as String),
+          )
+          .toList();
+    }
     if (candidates.isEmpty) {
       throw const UpdateFailure(
         'This release has no compatible package for this application/platform.',
@@ -349,6 +389,10 @@ class ReleaseClient {
         try {
           final release = AppRelease.fromJson(entry, identity, platform);
           if (release != null) found.add(release);
+        } on FormatException {
+          incompatible = const UpdateFailure(
+            'Skipped a release with a malformed version tag.',
+          );
         } on UpdateFailure catch (e) {
           incompatible = e;
         }
@@ -454,6 +498,16 @@ class ReleaseClient {
       if (await FileSystemEntity.type(entity, followLinks: false) ==
           FileSystemEntityType.link) {
         throw const UpdateFailure('Linked update paths are not supported.');
+      }
+    }
+    // Reuse only an exact match to the freshly fetched trusted checksum.
+    if (await result.exists() &&
+        await result.length() == release.package.size) {
+      final digest = await sha256.bind(result.openRead()).first;
+      cancellation.check();
+      if (digest.toString() == expected) {
+        _verifiedDigest = expected;
+        return result;
       }
     }
     IOSink? sink;

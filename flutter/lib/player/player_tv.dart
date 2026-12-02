@@ -159,7 +159,14 @@ class PlayerTvKeys {
   void _focus(FocusNode node) {
     model.touchControls();
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!model.closed && node.context != null && node.canRequestFocus) node.requestFocus();
+      if (model.closed) return;
+      final context = nodes.root.context;
+      if (context == null || !context.mounted || ModalRoute.of(context)?.isCurrent == false) return;
+      if (node.context?.mounted == true && node.canRequestFocus) {
+        node.requestFocus();
+      } else if (nodes.root.context?.mounted == true && nodes.root.canRequestFocus) {
+        nodes.root.requestFocus();
+      }
     });
   }
 }
