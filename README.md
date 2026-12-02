@@ -8,8 +8,8 @@
 
 A free, customizable IPTV and entertainment player for Windows, Android, Android TV, and Google TV. Built with privacy, personalization, and ease of use in mind.
 
-![Version](https://img.shields.io/badge/Version-2.6.0-blue)
-![Build](https://img.shields.io/badge/Build-9-blue)
+![Version](https://img.shields.io/badge/Version-2.13.0-blue)
+![Build](https://img.shields.io/badge/Build-16-blue)
 ![Windows](https://img.shields.io/badge/Windows-x64-0078D4)
 ![Android](https://img.shields.io/badge/Android-8.0%2B-3DDC84)
 ![License](https://img.shields.io/badge/License-GPLv3-green)
@@ -19,7 +19,7 @@ A free, customizable IPTV and entertainment player for Windows, Android, Android
 
 [![Windows Download](https://img.shields.io/badge/Download-Windows_Installer-0078D4?style=for-the-badge&logo=windows)](https://github.com/badbubba-10000/BattleStation-TV/releases/latest)
 
-[![Android Download](https://img.shields.io/badge/Download-Android_APK-3DDC84?style=for-the-badge&logo=android)](https://github.com/badbubba-10000/BattleStation-TV/releases/latest)
+[![Android Download](https://img.shields.io/badge/Download-Universal_Android_APK-3DDC84?style=for-the-badge&logo=android)](https://github.com/badbubba-10000/BattleStation-TV/releases/latest)
 
 [Latest Release](https://github.com/badbubba-10000/BattleStation-TV/releases/latest) |
 [All Releases](https://github.com/badbubba-10000/BattleStation-TV/releases) |
@@ -50,11 +50,38 @@ This project is actively being developed, with new features, customization optio
 
 See the latest published GitHub release for the currently available stable version.
 
-- Prepared release: 2.6.0
-- Build: 9
-- Release name: Mobile Experience, Compatibility & Customization Update
+- Stable release: 2.13.0
+- Build: 16
+- Release name: Entertainment & Appearance Evolution Update
+- Release tag: `v2.13.0+16`
 - Distribution: GitHub Releases
 - License: GNU General Public License version 3
+
+## What's New in 2.13.0 — Build 16
+
+- Full vertically scrollable Movies and Series catalogs, including category browsing.
+- Twelve catalog display modes, with Auto Grid as the default.
+- Independent Movies and Series layouts and device-specific preferences.
+- Redesigned settings and appearance customization workspaces.
+- Expanded background, interface color, library organization and recovery controls.
+- Optional appearance-only reset during compatible update workflows.
+
+| Catalog layout | Description |
+|---|---|
+| Auto Grid | Responsive poster grid |
+| Small Posters | Higher poster density |
+| Medium Posters | Balanced poster size |
+| Large Posters | Larger artwork |
+| Extra Large Posters | Maximum artwork visibility |
+| Landscape Cards | Wide artwork cards |
+| Compact List | Compact title browsing |
+| Detailed List | Available media information |
+| Text Only | Browsing without artwork |
+| Cover Flow | Horizontal poster browsing |
+| Category Shelves | Category-based rows |
+| Custom Grid | Adjustable poster width, spacing and columns |
+
+See the [latest release notes](https://github.com/badbubba-10000/BattleStation-TV/releases/latest) for more details.
 
 ## Features
 
@@ -92,7 +119,7 @@ Cloud functionality requires an internet connection.
 
 ### Automatic Updates
 
-Version 2.5.0 introduces an integrated update system designed to:
+The integrated update system, introduced in version 2.5.0, is designed to:
 
 - Check GitHub for new releases
 - Display release information
@@ -103,34 +130,64 @@ Version 2.5.0 introduces an integrated update system designed to:
 - Support manual update checks
 - Provide update notification preferences
 
-Public end-to-end update verification requires published releases.
+Update availability depends on the published release, installed version and device compatibility.
 
 ## Supported Platforms
 
-| Platform | Status |
-|---|---|
-| Windows x64 | Supported build |
-| Android phones | Supported build |
-| Android tablets | Supported build |
-| Android TV | Dedicated TV build available |
-| Google TV | Dedicated TV build available |
-| Android x86-64 emulators | Supported architecture |
-| Windows 32-bit | Not supported |
-| Android ARM 32-bit | Supported APK architecture |
-| Apple platforms | Not distributed |
-| Roku | Not supported |
+**Two installation packages per release: one Windows Setup EXE and one universal Android APK.** No separate mobile or TV APK is required.
 
-Device compatibility may vary.
+| Platform | Status | Installation package |
+|---|---|---|
+| Windows 10/11 (x64) | Supported | Windows Setup EXE |
+| Android phones (8.0+) | Supported | Universal APK |
+| Android tablets (8.0+) | Supported | Universal APK |
+| Android TV (8.0+) | Supported | Universal APK |
+| Google TV | Supported on compatible devices | Universal APK |
+| Android emulators (x86-64, including compatible BlueStacks instances) | Supported architecture | Universal APK |
+| Linux desktop | Planned for a future update; not yet available | — |
+| Windows 32-bit | Not supported | — |
+| Windows ARM64 | No native build distributed | — |
+| Apple platforms (macOS, iOS, iPadOS, tvOS) | Not supported | — |
+| Roku | Not supported | — |
+
+### Android architectures
+
+The universal APK includes ARM 32-bit (`armeabi-v7a`), ARM 64-bit (`arm64-v8a`) and x86-64 (`x86_64`). Device compatibility, playback capabilities and performance may vary.
 
 ## Installation
 
-Download installation packages from the official GitHub Releases page.
+Download the appropriate package from [Official GitHub Releases](https://github.com/badbubba-10000/BattleStation-TV/releases/latest).
 
-Windows users should download the Setup.exe package. Separate Android Mobile, Android TV and Universal APK packages are also available.
+| File | Purpose |
+|---|---|
+| `BattleStation-TV-2.13.0-Build-16-Setup.exe` | Complete Windows installer |
+| `BattleStation-TV-2.13.0-Build-16.apk` | Universal Android installer |
+| `BattleStation-TV-2.13.0-Build-16-Setup.exe.sha256` | Windows installer checksum |
+| `BattleStation-TV-2.13.0-Build-16.apk.sha256` | Android installer checksum |
+| `SHA256SUMS.txt` | Combined installer checksums |
 
-Android users should download the APK package.
+### Windows
 
-SHA-256 checksum files are provided to verify package integrity.
+1. Download the Setup EXE.
+2. Close BattleStation TV if it is running.
+3. Run the installer and follow the instructions.
+
+### Android, Android TV and Google TV
+
+1. Download the universal APK.
+2. Open it using your device's installer or compatible file manager.
+3. Allow installation from that source if Android requests permission.
+4. Install over an existing compatible installation when updating; do not uninstall first.
+
+### Verify your download (optional)
+
+SHA-256 files let you check whether a downloaded installer matches the published file. They are not installers and are not required to launch the application. On Windows, run the following in PowerShell from the download folder and compare the result with the published checksum:
+
+```powershell
+Get-FileHash .\BattleStation-TV-2.13.0-Build-16-Setup.exe -Algorithm SHA256
+```
+
+GitHub also generates source archives automatically; these are not installation packages.
 
 See [Installation Instructions](INSTALLATION.md).
 
@@ -178,7 +235,7 @@ See the [Developer Build Guide](BUILDING.md) for development environment and com
 
 The application uses Flutter and Dart.
 
-The active Windows and Android source code is located in the flutter directory.
+The Windows and Android project source in this repository is organized under the `flutter` directory. Linux support is planned, not currently distributed.
 
 Original upstream platform source may remain in this repository. Its presence does not mean BattleStation TV distributes builds for those platforms.
 
