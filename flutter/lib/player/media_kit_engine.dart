@@ -91,7 +91,7 @@ class MediaKitEngine implements PlaybackEngine, DiagnosticPlaybackEngine {
     outputReady: _video.id.value != null,
   );
   Future<void> _readCodecs() async {
-    if (_disposed || _readingCodecs || _videoCodec != null) return;
+    if (_disposed || _readingCodecs || (_videoCodec != null && _audioCodec != null)) return;
     _readingCodecs = true;
     final generation = _loads.generation;
     try {

@@ -109,6 +109,12 @@ Future<void> runLinuxPlaybackVerification(List<String> arguments) async {
         system: PlayerSystem(),
         prefs: PlayerPrefs(autoNextEpisode: false),
       );
+      final stateLog = Timer.periodic(const Duration(seconds: 2), (_) {
+        final d = engine.diagnostics;
+        stdout.writeln('NATIVE_STATE $kind pos=${engine.position} duration=${engine.duration} '
+          'size=${engine.videoWidth}x${engine.videoHeight} codecs=${d.videoCodec}/${d.audioCodec} '
+          'output=${d.outputReady} paused=${engine.paused} buffering=${engine.buffering} error=${engine.lastError}');
+      });
       try {
         await waitFor(
           () =>
@@ -165,6 +171,7 @@ Future<void> runLinuxPlaybackVerification(List<String> arguments) async {
           'hwdec=${await engine.activeHardwareDecoder} frame=rendered',
         );
       } finally {
+        stateLog.cancel();
         model.dispose();
         surface.value = const SizedBox();
         await engine.disposeAndWait().timeout(const Duration(seconds: 25));
