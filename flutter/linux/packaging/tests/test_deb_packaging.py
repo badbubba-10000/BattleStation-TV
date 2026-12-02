@@ -60,7 +60,7 @@ class DebianPackagingTests(unittest.TestCase):
                       PROJECT.parent.parent / '.github/workflows/linux-deb.yml']
         workflow = json.loads(next(p for p in candidates if p.exists()).read_text())
         self.assertEqual(set(workflow['on']), {'workflow_dispatch'})
-        self.assertEqual(workflow['permissions'], {'contents': 'read'})
+        self.assertEqual(workflow['permissions'], {'contents': 'read', 'actions': 'read'})
         self.assertFalse(workflow['on']['workflow_dispatch']['inputs']['free_usage_confirmed']['default'])
         jobs = workflow['jobs']
         for job in jobs.values():

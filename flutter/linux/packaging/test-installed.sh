@@ -7,7 +7,6 @@ set -euo pipefail
 apt-get -o Acquire::Retries=2 -o Acquire::http::Timeout=30 update
 DEBIAN_FRONTEND=noninteractive apt-get install --no-install-recommends -y python3 dbus-x11 xvfb xauth xdotool procps libgl1-mesa-dri ffmpeg locales pulseaudio pulseaudio-utils
 localedef -i en_US -f UTF-8 en_US.UTF-8
-python3 /ci/probe-locale.py
 mapfile -t packages < <(find /artifacts -maxdepth 1 -name '*.deb' -type f)
 [[ ${#packages[@]} == 1 ]] || { echo 'Expected exactly one edition package.' >&2; exit 1; }
 deb=${packages[0]}
@@ -33,6 +32,7 @@ for path in "/home/qa/.config/$app_id" "/home/qa/.local/share/$app_id" "/home/qa
   chown qa:qa "$path/preserve-test"
 done
 DEBIAN_FRONTEND=noninteractive apt-get install -y "$deb"
+python3 /ci/probe-locale.py
 [[ $(dpkg-query -W -f='${Version}' "$package") == "$version" ]]
 [[ $(dpkg-query -W -f='${Architecture}' "$package") == amd64 ]]
 test -x "/usr/bin/$package"

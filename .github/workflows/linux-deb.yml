@@ -13,12 +13,19 @@
           "description": "Approved PUBLIC DEB maintainer: Name <email> (included in installer metadata)",
           "type": "string",
           "required": true
+        },
+        "reuse_native_run": {
+          "description": "Optional existing successful native build run ID; test its DEB without recompiling",
+          "type": "string",
+          "required": false,
+          "default": ""
         }
       }
     }
   },
   "permissions": {
-    "contents": "read"
+    "contents": "read",
+    "actions": "read"
   },
   "concurrency": {
     "group": "linux-deb-${{ github.ref }}",
@@ -26,7 +33,7 @@
   },
   "jobs": {
     "build": {
-      "if": "${{ inputs.free_usage_confirmed && github.repository == 'badbubba-10000/BattleStation-TV' && github.event.repository.private == false && startsWith(github.ref, 'refs/heads/codex/') }}",
+      "if": "${{ inputs.free_usage_confirmed && github.repository == 'badbubba-10000/BattleStation-TV' && github.event.repository.private == false && startsWith(github.ref, 'refs/heads/codex/') && inputs.reuse_native_run == '' }}",
       "runs-on": "ubuntu-24.04",
       "timeout-minutes": 45,
       "defaults": {
@@ -94,7 +101,7 @@
     },
     "clean-install": {
       "needs": "build",
-      "if": "${{ inputs.free_usage_confirmed && github.repository == 'badbubba-10000/BattleStation-TV' && github.event.repository.private == false && startsWith(github.ref, 'refs/heads/codex/') }}",
+      "if": "${{ always() && inputs.free_usage_confirmed && github.repository == 'badbubba-10000/BattleStation-TV' && github.event.repository.private == false && startsWith(github.ref, 'refs/heads/codex/') && (needs.build.result == 'success' || inputs.reuse_native_run != '') }}",
       "runs-on": "ubuntu-24.04",
       "timeout-minutes": 20,
       "steps": [
@@ -105,10 +112,21 @@
           }
         },
         {
+          "name": "Validate optional native artifact reuse",
+          "if": "${{ inputs.reuse_native_run != '' }}",
+          "env": {
+            "GH_TOKEN": "${{ github.token }}",
+            "REUSE_NATIVE_RUN": "${{ inputs.reuse_native_run }}"
+          },
+          "run": "[[ \"$REUSE_NATIVE_RUN\" =~ ^[0-9]+$ ]]\nbranch=$(gh api \"repos/$GITHUB_REPOSITORY/actions/runs/$REUSE_NATIVE_RUN\" --jq .head_branch)\n[[ \"$branch\" == codex/* ]]\npassed=$(gh api \"repos/$GITHUB_REPOSITORY/actions/runs/$REUSE_NATIVE_RUN/jobs\" --jq '[.jobs[] | select(.name == \"build\" and .conclusion == \"success\")] | length')\n[[ \"$passed\" -ge 1 ]]"
+        },
+        {
           "uses": "actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093",
           "with": {
-            "name": "bstv-linux-deb-${{ github.run_id }}",
-            "path": "linux-deb-artifacts"
+            "name": "bstv-linux-deb-${{ inputs.reuse_native_run || github.run_id }}",
+            "path": "linux-deb-artifacts",
+            "run-id": "${{ inputs.reuse_native_run || github.run_id }}",
+            "github-token": "${{ github.token }}"
           }
         },
         {
