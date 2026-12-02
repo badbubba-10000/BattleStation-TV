@@ -36,7 +36,7 @@
       },
       "steps": [
         {
-          "uses": "actions/checkout@v4",
+          "uses": "actions/checkout@11d5960a326750d5838078e36cf38b85af677262",
           "with": {
             "persist-credentials": false
           }
@@ -46,7 +46,7 @@
           "run": "sudo apt-get update\nsudo apt-get install -y clang cmake ninja-build pkg-config libgtk-3-dev libstdc++-12-dev liblzma-dev libmpv-dev libepoxy-dev libsecret-1-dev libsqlite3-dev libasound2-dev desktop-file-utils dpkg-dev binutils openjdk-17-jdk-headless\necho \"JAVA_HOME=/usr/lib/jvm/java-17-openjdk-amd64\" >> \"$GITHUB_ENV\""
         },
         {
-          "uses": "subosito/flutter-action@v2",
+          "uses": "subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2",
           "with": {
             "flutter-version": "3.47.7",
             "channel": "stable",
@@ -83,7 +83,7 @@
         },
         {
           "name": "Upload development installer only",
-          "uses": "actions/upload-artifact@v4",
+          "uses": "actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02",
           "with": {
             "name": "bstv-linux-deb-${{ github.run_id }}",
             "path": "flutter/build/linux-deb/*.deb\nflutter/build/linux-deb/*.sha256\nflutter/build/linux-deb/SHA256SUMS.txt",
@@ -102,13 +102,13 @@
       "timeout-minutes": 20,
       "steps": [
         {
-          "uses": "actions/checkout@v4",
+          "uses": "actions/checkout@11d5960a326750d5838078e36cf38b85af677262",
           "with": {
             "persist-credentials": false
           }
         },
         {
-          "uses": "actions/download-artifact@v4",
+          "uses": "actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093",
           "with": {
             "name": "bstv-linux-deb-${{ github.run_id }}",
             "path": "linux-deb-artifacts"
