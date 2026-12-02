@@ -5,7 +5,9 @@ set -euo pipefail
 [[ ${BSTV_DISPOSABLE_CI_CONTAINER:-} == yes && -f /.dockerenv ]] || { echo 'Disposable CI container required.' >&2; exit 1; }
 [[ $(id -u) == 0 ]] || { echo 'Container package tests require root; the application test does not.' >&2; exit 1; }
 apt-get update
-DEBIAN_FRONTEND=noninteractive apt-get install -y python3 dbus-x11 xvfb xauth xdotool procps libgl1-mesa-dri
+DEBIAN_FRONTEND=noninteractive apt-get install -y python3 dbus-x11 xvfb xauth xdotool procps libgl1-mesa-dri ffmpeg locales pulseaudio pulseaudio-utils
+localedef -i en_US -f UTF-8 en_US.UTF-8
+python3 /ci/probe-locale.py
 mapfile -t packages < <(find /artifacts -maxdepth 1 -name '*.deb' -type f)
 [[ ${#packages[@]} == 1 ]] || { echo 'Expected exactly one edition package.' >&2; exit 1; }
 deb=${packages[0]}
@@ -43,6 +45,14 @@ done
 python3 -c 'import ctypes; ctypes.CDLL("libmpv.so.2")'
 runuser -u qa -- env HOME=/home/qa LIBGL_ALWAYS_SOFTWARE=1 GDK_BACKEND=x11 \
   dbus-run-session -- xvfb-run -a bash /ci/startup-smoke.sh "/usr/bin/$package"
+# Direct plugin inspection must resolve the bundle's Flutter engine without
+# LD_LIBRARY_PATH; the installed app additionally exercises the actual plugin.
+ldd "/opt/$package/lib/libmedia_kit_video_plugin.so" > "$work/plugin-ldd.log"
+cat "$work/plugin-ldd.log"
+if grep -q 'not found' "$work/plugin-ldd.log"; then exit 1; fi
+runuser -u qa -- env HOME=/home/qa \
+  dbus-run-session -- xvfb-run -a -s '-screen 0 1280x720x24' \
+  bash /ci/native-playback.sh "/usr/bin/$package"
 DEBIAN_FRONTEND=noninteractive apt-get install --reinstall -y "$deb"
 apt-get remove -y "$package"
 test ! -e "/opt/$package"

@@ -116,7 +116,7 @@ def package(project, bundle, output, maintainer):
     if metadata.get('version') != core or str(metadata.get('build_number')) != build:
         raise ValueError('Compiled bundle version does not match current source')
     output.mkdir(parents=True, exist_ok=True)
-    filename = f"{config['prefix']}-{core}-Build{build}-Linux-amd64.deb"
+    filename = f"{config['prefix']}-{core}-Build{build}-R4-Linux-amd64.deb"
     result = output / filename
     if result.exists():
         raise ValueError('Refusing to overwrite an existing package')

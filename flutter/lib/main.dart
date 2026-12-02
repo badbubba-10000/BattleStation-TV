@@ -1,3 +1,4 @@
+import 'package:iptvmac/player/linux_playback_verification.dart';
 import 'package:iptvmac/app/factory_reset.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:iptvmac/app/update_manager.dart';
@@ -30,6 +31,10 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 Future<void> main(List<String> arguments) async {
   WidgetsFlutterBinding.ensureInitialized();
+  if (Platform.isLinux && arguments.contains('--bstv-playback-test')) {
+    await runLinuxPlaybackVerification(arguments);
+    return;
+  }
   // Explicit developer smoke mode: never opens the user's persistent data,
   // credential store, transfer queue or preferences and never auto-refreshes.
   final smokeTest = arguments.contains('--bstv-smoke-test');

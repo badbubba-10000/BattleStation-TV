@@ -136,3 +136,8 @@ flutter_launcher_icons:
   adaptive_icon_foreground: assets/icon/icon.png
   adaptive_icon_foreground_inset: 20
 
+
+# Exact media_kit 1.2.6 with reviewed Linux null-handle/initialization guards.
+dependency_overrides:
+  media_kit:
+    path: third_party/media_kit

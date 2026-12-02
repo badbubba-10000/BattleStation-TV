@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:media_kit/media_kit.dart' as mk;
@@ -29,7 +30,20 @@ class MediaKitEngine implements PlaybackEngine, DiagnosticPlaybackEngine {
       ),
     );
     _native = _player.platform as mk.NativePlayer;
-    _ready = _applyOptions(tlsVerify, subLang, audioLang);
+    _ready = _prepare(tlsVerify, subLang, audioLang);
+    unawaited(
+      _ready.then<void>(
+        (_) {},
+        onError: (Object error, StackTrace stack) {
+          _failed(
+            const PlaybackIssue(
+              PlaybackFailureKind.initialization,
+              'Media backend initialization failed. Close playback and retry.',
+            ),
+          );
+        },
+      ),
+    );
     _subs = [
       _player.stream.playing.listen((p) => _paused = !p),
       _player.stream.error.listen(_onError),
@@ -52,6 +66,7 @@ class MediaKitEngine implements PlaybackEngine, DiagnosticPlaybackEngine {
   late final List<StreamSubscription<Object?>> _subs;
   final _failures = StreamController<String>.broadcast();
   final _subtitleScale = ValueNotifier<double>(1);
+  Future<void>? _shutdown;
   bool _paused = false;
   bool _disposed = false;
   String? _lastError;
@@ -105,6 +120,32 @@ class MediaKitEngine implements PlaybackEngine, DiagnosticPlaybackEngine {
     _stage = PlaybackStage.failed;
     _lastError = issue.message;
     if (!_failures.isClosed) _failures.add(issue.message);
+  }
+
+  Future<void> _prepare(
+    bool tlsVerify,
+    String? subLang,
+    String? audioLang,
+  ) async {
+    if (Platform.isLinux) {
+      final handle = await _player.handle;
+      if (handle == 0)
+        throw StateError('libmpv returned an invalid player handle.');
+      await _video.platform.future;
+      if (_disposed) return;
+    }
+    await _applyOptions(tlsVerify, subLang, audioLang);
+  }
+
+  /// Actual native-frame completion; used by installed Linux playback QA.
+  Future<String> get activeHardwareDecoder =>
+      _native.getProperty('hwdec-current');
+
+  Future<void> get firstFrameRendered => _video.waitUntilFirstFrameRendered;
+
+  Future<void> disposeAndWait() {
+    dispose();
+    return _shutdown ?? Future<void>.value();
   }
 
   Future<void> _applyOptions(
@@ -211,6 +252,7 @@ class MediaKitEngine implements PlaybackEngine, DiagnosticPlaybackEngine {
 
   @override
   void load(String source, {double start = 0}) {
+    if (_disposed) return;
     _lastError = null;
     _issue = null;
     _videoCodec = null;
@@ -355,6 +397,20 @@ class MediaKitEngine implements PlaybackEngine, DiagnosticPlaybackEngine {
       s.cancel();
     }
     _failures.close();
-    unawaited(_player.dispose());
+    _shutdown = _disposeNative();
+    unawaited(_shutdown);
+  }
+
+  Future<void> _disposeNative() async {
+    if (Platform.isLinux) {
+      try {
+        await _ready;
+      } catch (_) {}
+    }
+    try {
+      await _player.dispose();
+    } catch (_) {
+      // Initialization failures are already delivered through safe diagnostics.
+    }
   }
 }

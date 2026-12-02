@@ -62,7 +62,7 @@
         {
           "name": "Regression and package tests",
           "working-directory": "flutter",
-          "run": "python3 -m unittest discover -s linux/packaging/tests -v\nflutter test --no-pub --concurrency=2 test/app/linux_foundation_test.dart test/core/linux_debian_test.dart test/core/release_update_test.dart test/core/update_variant_test.dart test/bstv/device_layout_profile_test.dart test/downloads/download_storage_test.dart test/app/recovery_backup_test.dart"
+          "run": "python3 -m unittest discover -s linux/packaging/tests -v\nflutter test --no-pub --concurrency=2 test/app/linux_foundation_test.dart test/core/linux_debian_test.dart test/core/release_update_test.dart test/core/update_variant_test.dart test/bstv/device_layout_profile_test.dart test/downloads/download_storage_test.dart test/app/recovery_backup_test.dart test/player/linux_initialization_test.dart test/player/playback_diagnostics_test.dart test/player/playback_controller_test.dart test/player/player_screen_test.dart"
         },
         {
           "name": "Compile native Linux release",
@@ -115,7 +115,7 @@
           "run": "cd linux-deb-artifacts && sha256sum --check SHA256SUMS.txt"
         },
         {
-          "name": "Fresh runtime-only Ubuntu package lifecycle and non-root window test",
+          "name": "Fresh runtime-only package lifecycle and actual native playback",
           "run": "docker run --rm --env BSTV_DISPOSABLE_CI_CONTAINER=yes --mount \"type=bind,src=$GITHUB_WORKSPACE/linux-deb-artifacts,dst=/artifacts,readonly\" --mount \"type=bind,src=$GITHUB_WORKSPACE/flutter/linux/packaging,dst=/ci,readonly\" ubuntu:24.04 bash /ci/test-installed.sh"
         }
       ]

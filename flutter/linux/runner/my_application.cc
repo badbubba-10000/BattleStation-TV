@@ -1,5 +1,6 @@
 #include "my_application.h"
 #include "linux_platform.h"
+#include <clocale>
 
 #include <flutter_linux/flutter_linux.h>
 #ifdef GDK_WINDOWING_X11
@@ -55,6 +56,12 @@ static void my_application_activate(GApplication* application) {
 
   gtk_window_set_default_size(window, 1280, 720);
   gtk_window_set_icon_name(window, APPLICATION_ID);
+
+  // GTK initializes the user's locale. libmpv rejects a non-C LC_NUMERIC
+  // by returning nullptr from mpv_create; preserve all other locale categories.
+  if (std::setlocale(LC_NUMERIC, "C") == nullptr) {
+    g_error("Unable to set the numeric locale required by libmpv.");
+  }
 
   g_autoptr(FlDartProject) project = fl_dart_project_new();
   fl_dart_project_set_dart_entrypoint_arguments(
