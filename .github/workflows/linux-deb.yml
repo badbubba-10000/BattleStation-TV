@@ -75,7 +75,7 @@
           "env": {
             "DEB_MAINTAINER": "${{ inputs.maintainer }}"
           },
-          "run": "python3 linux/packaging/build_deb.py --bundle build/linux/x64/release/bundle --output build/linux-deb\n(cd build/linux-deb && sha256sum --check SHA256SUMS.txt)"
+          "run": "python3 linux/packaging/build_deb.py --bundle build/linux/x64/universal/release/bundle --output build/linux-deb\n(cd build/linux-deb && sha256sum --check SHA256SUMS.txt)"
         },
         {
           "name": "Upload development installer only",

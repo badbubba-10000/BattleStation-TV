@@ -53,8 +53,9 @@ def check_maintainer(value):
 def validate_bundle(bundle, config):
     required = [config['binary'], 'lib/libflutter_linux_gtk.so', 'lib/libapp.so',
                 'data/flutter_assets/version.json', 'data/flutter_assets/NOTICES.Z']
-    if not all((bundle / item).is_file() for item in required):
-        raise ValueError('Incomplete native Flutter release bundle')
+    missing = [item for item in required if not (bundle / item).is_file()]
+    if missing:
+        raise ValueError('Incomplete native Flutter release bundle at ' + str(bundle) + ': ' + ', '.join(missing))
     for item in bundle.rglob('*'):
         if item.is_symlink():
             if os.path.isabs(os.readlink(item)) or not item.resolve().is_relative_to(bundle.resolve()) or not item.exists():
