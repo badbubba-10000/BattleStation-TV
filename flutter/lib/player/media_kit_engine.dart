@@ -96,7 +96,7 @@ class MediaKitEngine implements PlaybackEngine, DiagnosticPlaybackEngine {
     final generation = _loads.generation;
     try {
       final video = await _native
-          .getProperty('video-codec')
+          .getProperty(Platform.isLinux ? 'video-format' : 'video-codec')
           .timeout(const Duration(seconds: 2));
       final audio = await _native
           .getProperty('audio-codec-name')
