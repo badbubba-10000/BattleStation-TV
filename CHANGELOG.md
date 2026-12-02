@@ -1,5 +1,11 @@
 # BattleStation TV Changelog
 
+## 2.14.0+17 — Adaptive Experience Update, R3 (development, unpublished)
+
+- Compiled native Ubuntu 24.04 amd64 release and generated a DEB installer with verified metadata, native dependencies, approved artwork, notices and SHA-256.
+- Passed 52 focused Flutter regressions and 4 packaging tests; analysis has zero errors/warnings (existing informational notices remain). Fresh-container install, synthetic upgrade/reinstall, non-root window startup and data-preserving removal passed. Mint desktop/playback/keyring/updater acceptance remains pending.
+- Corrected the universal-flavor bundle path and immutable action requirements. Added a PowerShell 5.1 development dispatch/retrieval workflow; only standard Ubuntu runners and one-day artifacts. No paid usage or billing changes, official release, production source merge, Windows/Android rebuild or server/TV operation.
+
 This document records BattleStation TV releases separately from the original IPTVMac project.
 
 ## Version 2.5.0 - Build 8

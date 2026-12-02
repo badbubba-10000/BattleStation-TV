@@ -1,4 +1,4 @@
-# Native Linux DEB — Build 17 R2
+# Native Linux DEB â€” Build 17 R2
 
 Version **2.14.0+17**, Adaptive Experience Update. The only current Linux distribution target is a native amd64 DEB for Ubuntu 24.04 LTS and Linux Mint 22.x. Native build/install verification is pending authorized CI execution; a working package is not claimed yet.
 
@@ -6,7 +6,7 @@ Version **2.14.0+17**, Adaptive Experience Update. The only current Linux distri
 
 Download the appropriate DEB, double-click it, choose the graphical Package Installer, click Install and authenticate there if requested. Launch from the application menu as your normal user. Flutter, Dart, compilers, Docker, Wine and source builds are not required. The package manager resolves runtime dependencies normally; network access may be needed.
 
-If no local-DEB handler is registered, use Files → Open With → Package Installer, or obtain a graphical DEB handler through the distribution Software Manager. The application never silently runs sudo or privileged package commands.
+If no local-DEB handler is registered, use Files â†’ Open With â†’ Package Installer, or obtain a graphical DEB handler through the distribution Software Manager. The application never silently runs sudo or privileged package commands.
 
 Normal package upgrades/removal preserve user data, credentials, themes and media. The DEB owns its /opt bundle, launcher, icon, menu entry and notices; it installs no destructive maintainer scripts. Secure storage uses the existing edition-specific libsecret keyring namespace, without plaintext fallback. An unlocked desktop Secret Service provider is required; GNOME Keyring is recommended for the target desktops.
 
@@ -38,3 +38,8 @@ Downloading alone never opens an installer. Explicit approval requests the deskt
 Preserve all GPL and third-party corresponding-source obligations before any eventual public distribution. Native dependencies supplied by the distribution retain their own notices; project/Flutter/plugin notices remain in the DEB.
 
 References: [Debian dependency calculation](https://manpages.debian.org/bookworm/dpkg-dev/dpkg-shlibdeps.1.en.html), [Actions billing](https://docs.github.com/en/actions/concepts/billing-and-usage), [manual workflow registration](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/manually-run-a-workflow).
+
+
+## R3 verification
+
+Native Linux amd64 compilation, DEB generation, 52 Flutter regressions, four packaging tests and fresh Ubuntu container lifecycle/non-root window startup passed. Source remains on `codex/build17-r3-linux`; only guarded manual workflow registration is on main. Windows/Android were not rebuilt. Mint desktop, real provider playback, keyring and graphical update handoff remain unverified. See `DEVELOPMENT-BUILDS.md` for future dispatch/retrieval.

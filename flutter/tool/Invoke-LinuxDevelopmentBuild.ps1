@@ -16,8 +16,13 @@ if ($Maintainer -notmatch '^[^<>\r\n]+ <[^<>\s@]+@[^<>\s@]+>$') { throw 'Use an 
 Get-Command gh -ErrorAction Stop | Out-Null
 function Invoke-Gh {
     param([string[]]$Arguments)
-    $result = & gh @Arguments
-    $exitStatus = $LASTEXITCODE
+    # Capture stderr too: artifact errors may contain temporary signed download URLs.
+    $previousPreference = $ErrorActionPreference
+    $ErrorActionPreference = 'Continue'
+    try {
+        $result = & gh @Arguments 2>&1
+        $exitStatus = $LASTEXITCODE
+    } finally { $ErrorActionPreference = $previousPreference }
     if ($exitStatus -ne 0) { throw ('GitHub CLI failed (exit {0}). No billing settings changed.' -f $exitStatus) }
     return ($result -join "`n")
 }
@@ -65,7 +70,7 @@ foreach ($target in $targets) {
         if ($job.conclusion -ne 'success') { throw "Required job did not pass: $($job.name)" }
     }
     $destination = Join-Path $OutputDirectory ("{0}-{1}" -f $target.Edition, $runId)
-    if (Test-Path -LiteralPath $destination) { throw "Output already exists: $destination. Preserve it; choose another output directory." }
+    if ((Test-Path -LiteralPath $destination) -and @(Get-ChildItem -LiteralPath $destination -Force).Count -gt 0) { throw "Output already exists: $destination. Preserve it; choose another output directory." }
     New-Item -ItemType Directory -Path $destination -Force | Out-Null
     Invoke-Gh @('run', 'download', "$runId", '--repo', $repo, '--name', "$($target.Prefix)-linux-deb-$runId", '--dir', $destination) | Write-Host
     $checksumFile = Join-Path $destination 'SHA256SUMS.txt'
