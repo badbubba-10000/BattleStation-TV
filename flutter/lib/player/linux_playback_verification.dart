@@ -58,12 +58,14 @@ Future<void> runLinuxPlaybackVerification(List<String> arguments) async {
     ),
   );
   final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+  var liveRequests = 0;
   server.listen((request) async {
     if (request.uri.path != '/fixture.ts') {
       request.response.statusCode = HttpStatus.notFound;
       await request.response.close();
       return;
     }
+    liveRequests++;
     request.response.headers.contentType = ContentType('video', 'mp2t');
     request.response.contentLength = await transport.length();
     try {
@@ -133,15 +135,28 @@ Future<void> runLinuxPlaybackVerification(List<String> arguments) async {
           );
         }
         if (isLive) {
+          await waitFor(
+            () => engine.position > 1.5,
+            'first live channel progression',
+          );
+          final previousRequests = liveRequests;
           host.next = PlayRequest(
             title: 'channel-two',
-            url: live,
+            url: live.replace(query: 'channel=two'),
             isLive: true,
           );
           model.zap(1);
           await waitFor(
-            () => model.request.title == 'channel-two' && engine.position > 0.7,
-            'channel switch',
+            () => engine.position < 0.5,
+            'live channel position reset',
+          );
+          await waitFor(
+            () =>
+                model.request.title == 'channel-two' &&
+                liveRequests > previousRequests &&
+                engine.position > 0.7 &&
+                engine.diagnostics.audioCodec != null,
+            'new HTTP channel opened and advanced',
           );
         }
         stdout.writeln(

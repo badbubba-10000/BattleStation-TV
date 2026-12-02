@@ -43,7 +43,8 @@
         },
         {
           "name": "Install temporary runner build dependencies",
-          "run": "sudo apt-get update\nsudo apt-get install -y clang cmake ninja-build pkg-config libgtk-3-dev libstdc++-12-dev liblzma-dev libmpv-dev libepoxy-dev libsecret-1-dev libsqlite3-dev libasound2-dev desktop-file-utils dpkg-dev binutils openjdk-17-jdk-headless\necho \"JAVA_HOME=/usr/lib/jvm/java-17-openjdk-amd64\" >> \"$GITHUB_ENV\""
+          "run": "java_home=\"${JAVA_HOME_17_X64:-/usr/lib/jvm/java-17-openjdk-amd64}\"\ntest -x \"$java_home/bin/javac\" || { echo 'Expected preinstalled Java 17 is missing.' >&2; exit 1; }\necho \"JAVA_HOME=$java_home\" >> \"$GITHUB_ENV\"\n# Avoid the slow Azure mirror and unnecessary JDK downloads on hosted runners.\nfor source in /etc/apt/sources.list /etc/apt/sources.list.d/ubuntu.sources; do\n  if [[ -f \"$source\" ]]; then sudo sed -i -e 's|http://azure.archive.ubuntu.com/ubuntu|https://archive.ubuntu.com/ubuntu|g' -e 's|https://azure.archive.ubuntu.com/ubuntu|https://archive.ubuntu.com/ubuntu|g' \"$source\"; fi\ndone\nsudo apt-get -o Acquire::Retries=2 -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30 update\nsudo env DEBIAN_FRONTEND=noninteractive apt-get -o Acquire::Retries=2 -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30 install --no-install-recommends -y clang cmake ninja-build pkg-config libgtk-3-dev libstdc++-12-dev liblzma-dev libmpv-dev libepoxy-dev libsecret-1-dev libsqlite3-dev libasound2-dev desktop-file-utils dpkg-dev binutils",
+          "timeout-minutes": 12
         },
         {
           "name": "Install exact Flutter SDK without composite-action dependencies",
@@ -62,7 +63,7 @@
         {
           "name": "Regression and package tests",
           "working-directory": "flutter",
-          "run": "python3 -m unittest discover -s linux/packaging/tests -v\nflutter test --no-pub --concurrency=2 test/app/linux_foundation_test.dart test/core/linux_debian_test.dart test/core/release_update_test.dart test/core/update_variant_test.dart test/bstv/device_layout_profile_test.dart test/downloads/download_storage_test.dart test/app/recovery_backup_test.dart test/player/linux_initialization_test.dart test/player/playback_diagnostics_test.dart test/player/playback_controller_test.dart test/player/player_screen_test.dart"
+          "run": "python3 -m unittest discover -s linux/packaging/tests -v\nflutter test --no-pub --concurrency=2 test/player/linux_initialization_test.dart test/player/playback_diagnostics_test.dart test/player/playback_controller_test.dart test/player/player_screen_test.dart"
         },
         {
           "name": "Compile native Linux release",

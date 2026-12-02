@@ -1,13 +1,12 @@
 #requires -Version 5.1
 [CmdletBinding()]
 param(
-    [ValidateSet('Both', 'BSTV', 'GET')][string]$Edition = 'Both',
-    [string]$Ref = 'codex/build17-r3-linux',
+    [ValidateSet('BSTV')][string]$Edition = 'BSTV',
+    [string]$Ref = 'codex/build17-r4-linux',
     [switch]$FreeUsageConfirmed,
     [string]$Maintainer = 'badbubba-10000 <131778610+badbubba-10000@users.noreply.github.com>',
     [string]$OutputDirectory = (Join-Path ([Environment]::GetFolderPath('Desktop')) 'TV-Apps-Linux-Development'),
-    [long]$ExistingBSTVRun = 0,
-    [long]$ExistingGETRun = 0
+    [long]$ExistingBSTVRun = 0
 )
 $ErrorActionPreference = 'Stop'
 if (-not $FreeUsageConfirmed) { throw 'Verify included Actions allowance and $0 blocking budget, then supply -FreeUsageConfirmed. This script never changes billing.' }
@@ -27,8 +26,7 @@ function Invoke-Gh {
     return ($result -join "`n")
 }
 $targets = @(
-    @{ Edition = 'BSTV'; Repo = 'badbubba-10000/BattleStation-TV'; Private = $false; Run = $ExistingBSTVRun; Prefix = 'bstv' },
-    @{ Edition = 'GET'; Repo = 'badbubba-10000/GET-ETV'; Private = $true; Run = $ExistingGETRun; Prefix = 'get-etv' }
+    @{ Edition = 'BSTV'; Repo = 'badbubba-10000/BattleStation-TV'; Private = $false; Run = $ExistingBSTVRun; Prefix = 'bstv' }
 )
 foreach ($target in $targets) {
     if ($Edition -ne 'Both' -and $Edition -ne $target.Edition) { continue }

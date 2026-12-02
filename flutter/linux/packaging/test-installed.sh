@@ -4,8 +4,8 @@
 set -euo pipefail
 [[ ${BSTV_DISPOSABLE_CI_CONTAINER:-} == yes && -f /.dockerenv ]] || { echo 'Disposable CI container required.' >&2; exit 1; }
 [[ $(id -u) == 0 ]] || { echo 'Container package tests require root; the application test does not.' >&2; exit 1; }
-apt-get update
-DEBIAN_FRONTEND=noninteractive apt-get install -y python3 dbus-x11 xvfb xauth xdotool procps libgl1-mesa-dri ffmpeg locales pulseaudio pulseaudio-utils
+apt-get -o Acquire::Retries=2 -o Acquire::http::Timeout=30 update
+DEBIAN_FRONTEND=noninteractive apt-get install --no-install-recommends -y python3 dbus-x11 xvfb xauth xdotool procps libgl1-mesa-dri ffmpeg locales pulseaudio pulseaudio-utils
 localedef -i en_US -f UTF-8 en_US.UTF-8
 python3 /ci/probe-locale.py
 mapfile -t packages < <(find /artifacts -maxdepth 1 -name '*.deb' -type f)
