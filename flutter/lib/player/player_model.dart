@@ -183,6 +183,9 @@ class PlayerModel extends ChangeNotifier {
   // The media session is up (audio focus taken) before the first load: another app's audio stops cleanly, not mid-stream.
   void _start() {
     if (!_closed) {
+      if (core.engine case RequestHeadersPlaybackEngine headers) {
+        headers.setRequestHeaders(request.httpHeaders);
+      }
       core.play(
         request.url.toString(),
         live: request.isLive,
@@ -435,6 +438,9 @@ class PlayerModel extends ChangeNotifier {
     _keeper = _keeperFor(
       r,
     ); // the next episode starts at the speed kept for its series
+    if (core.engine case RequestHeadersPlaybackEngine headers) {
+      headers.setRequestHeaders(r.httpHeaders);
+    }
     core.play(
       r.url.toString(),
       live: r.isLive,

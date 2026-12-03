@@ -342,7 +342,7 @@ Future<void> showPlaybackDiagnostics(
               : null;
           return SingleChildScrollView(
             child: Text(
-              'Stage: ${data?.stage.name ?? 'not reported'}\nProtocol: ${data?.protocol ?? 'not reported'}\nHTTP status: ${data?.issue?.httpStatus ?? 'not exposed by backend'}\nVideo codec: ${data?.videoCodec ?? 'not reported'}\nAudio codec: ${data?.audioCodec ?? 'not reported'}\nVideo output initialized: ${data?.outputReady ?? false}\nBuffering: ${model.core.buffering}\nAutomatic retries: ${model.core.retryAttempts}/3\n${data?.issue?.message ?? 'No classified backend failure recorded.'}',
+              'Stage: ${data?.stage.name ?? 'not reported'}\nProtocol: ${data?.protocol ?? 'not reported'}\nHTTP status: ${data?.issue?.httpStatus ?? 'not exposed by backend'}\nNative reason: ${data?.issue?.detail?.name ?? 'not classified'}\nVideo codec: ${data?.videoCodec ?? 'not reported'}\nAudio codec: ${data?.audioCodec ?? 'not reported'}\nVideo output initialized: ${data?.outputReady ?? false}\nDecoded video: ${data != null && data.videoWidth > 1 ? '${data.videoWidth}x${data.videoHeight}' : 'not available (an initial texture is not a decoded frame)'}\nBuffering: ${model.core.buffering}\nAutomatic live retries: ${model.isLive ? '${model.core.retryAttempts}/3' : 'not applicable to on-demand playback'}\n${data?.issue?.message ?? 'No classified backend failure recorded.'}',
             ),
           );
         },

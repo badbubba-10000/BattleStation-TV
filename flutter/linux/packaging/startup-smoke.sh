@@ -13,7 +13,15 @@ for _ in $(seq 1 45); do
   sleep 1
 done
 [[ $found == true ]] || { cat "$HOME/startup.log"; echo 'No visible GTK/Flutter window.' >&2; exit 1; }
+window=$(xdotool search --onlyvisible --pid "$pid" | head -n 1)
+xdotool windowfocus --sync "$window"
+xdotool key --clearmodifiers Up Down Left Right Return Escape
 sleep 2
 kill -0 "$pid"
 if grep -E 'Unhandled exception|Segmentation fault|Failed to load dynamic library' "$HOME/startup.log"; then exit 1; fi
+if grep -q 'update_pressing_state' "$HOME/startup.log"; then
+  echo 'KEYBOARD_CHECK_FAIL update_pressing_state reproduced; report separately from playback.'
+else
+  echo 'KEYBOARD_CHECK_PASS representative X11 arrow/Enter/Escape sequence; physical-device reproduction still separate.'
+fi
 echo 'Non-root isolated startup produced a visible window; no playback or keyring acceptance is inferred.'

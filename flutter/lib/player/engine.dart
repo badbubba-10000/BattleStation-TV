@@ -54,3 +54,8 @@ abstract class PlaybackEngine {
 
   void dispose();
 }
+
+/// Optional request metadata support without changing other engine implementations.
+abstract interface class RequestHeadersPlaybackEngine {
+  void setRequestHeaders(Map<String, String> headers);
+}

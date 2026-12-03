@@ -70,7 +70,7 @@
         {
           "name": "Regression and package tests",
           "working-directory": "flutter",
-          "run": "python3 -m unittest discover -s linux/packaging/tests -v\nflutter test --no-pub --concurrency=2 test/player/linux_initialization_test.dart test/player/playback_diagnostics_test.dart test/player/playback_controller_test.dart test/player/player_screen_test.dart"
+          "run": "python3 -m unittest discover -s linux/packaging/tests -v\nflutter test --no-pub --concurrency=2 test/player/linux_initialization_test.dart test/player/playback_diagnostics_test.dart test/player/playback_controller_test.dart test/player/player_screen_test.dart test/player/network_diagnostics_test.dart test/core/xtream_urls_test.dart"
         },
         {
           "name": "Compile native Linux release",

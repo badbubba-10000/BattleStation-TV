@@ -6,8 +6,18 @@ import 'package:iptvmac/core/skip_marks.dart';
 /// The shell builds one and pushes `PlayerScreen(request:, host:)`; the player never touches the database or the network
 /// layer of the library itself, it only talks to the [PlayerHost] below.
 class PlayRequest {
-  const PlayRequest({required this.title, required this.url, required this.isLive, this.start = 0, this.item, this.subtitle, this.preview = false});
+  const PlayRequest({
+    required this.title,
+    required this.url,
+    required this.isLive,
+    this.start = 0,
+    this.item,
+    this.subtitle,
+    this.preview = false,
+    this.httpHeaders = const {},
+  });
   final bool preview;
+  final Map<String, String> httpHeaders;
 
   final String title;
   final Uri url;

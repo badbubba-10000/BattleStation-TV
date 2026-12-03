@@ -5,7 +5,7 @@ set -euo pipefail
 [[ ${BSTV_DISPOSABLE_CI_CONTAINER:-} == yes && -f /.dockerenv ]] || { echo 'Disposable CI container required.' >&2; exit 1; }
 [[ $(id -u) == 0 ]] || { echo 'Container package tests require root; the application test does not.' >&2; exit 1; }
 apt-get -o Acquire::Retries=2 -o Acquire::http::Timeout=30 update
-DEBIAN_FRONTEND=noninteractive apt-get install --no-install-recommends -y python3 dbus-x11 xvfb xauth xdotool procps libgl1-mesa-dri ffmpeg locales pulseaudio pulseaudio-utils
+DEBIAN_FRONTEND=noninteractive apt-get install --no-install-recommends -y python3 dbus-x11 xvfb xauth xdotool procps libgl1-mesa-dri ffmpeg locales pulseaudio pulseaudio-utils openssl ca-certificates curl
 localedef -i en_US -f UTF-8 en_US.UTF-8
 mapfile -t packages < <(find /artifacts -maxdepth 1 -name '*.deb' -type f)
 [[ ${#packages[@]} == 1 ]] || { echo 'Expected exactly one edition package.' >&2; exit 1; }
@@ -52,6 +52,16 @@ runuser -u qa -- env HOME=/home/qa LIBGL_ALWAYS_SOFTWARE=1 GDK_BACKEND=x11 \
 ldd "/opt/$package/lib/libmedia_kit_video_plugin.so" > "$work/plugin-ldd.log"
 cat "$work/plugin-ldd.log"
 if grep -q 'not found' "$work/plugin-ldd.log"; then exit 1; fi
+# Synthetic CA is trusted only inside this disposable CI container.
+install -d -o qa -g qa /home/qa/native-fixtures
+openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj '/CN=BSTV Synthetic QA Root' -keyout "$work/ca.key" -out "$work/ca.crt" 2>/dev/null
+openssl req -newkey rsa:2048 -nodes -subj '/CN=localhost' -keyout "$work/server.key" -out "$work/server.csr" 2>/dev/null
+printf 'subjectAltName=DNS:localhost,IP:127.0.0.1\nextendedKeyUsage=serverAuth\n' > "$work/server.ext"
+openssl x509 -req -in "$work/server.csr" -CA "$work/ca.crt" -CAkey "$work/ca.key" -CAcreateserial -days 1 -extfile "$work/server.ext" -out "$work/server.crt" 2>/dev/null
+openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj '/CN=localhost' -addext 'subjectAltName=DNS:localhost,IP:127.0.0.1' -keyout "$work/bad.key" -out "$work/bad.crt" 2>/dev/null
+install -m 644 "$work/ca.crt" /usr/local/share/ca-certificates/bstv-synthetic-qa.crt
+update-ca-certificates >/dev/null
+for file in server.crt server.key bad.crt bad.key; do install -o qa -g qa -m 600 "$work/$file" "/home/qa/native-fixtures/$file"; done
 runuser -u qa -- env HOME=/home/qa \
   dbus-run-session -- xvfb-run -a -s '-screen 0 1280x720x24' \
   bash /ci/native-playback.sh "/usr/bin/$package"

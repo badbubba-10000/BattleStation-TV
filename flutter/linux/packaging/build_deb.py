@@ -116,7 +116,7 @@ def package(project, bundle, output, maintainer):
     if metadata.get('version') != core or str(metadata.get('build_number')) != build:
         raise ValueError('Compiled bundle version does not match current source')
     output.mkdir(parents=True, exist_ok=True)
-    filename = f"{config['prefix']}-{core}-Build{build}-R4-Linux-amd64.deb"
+    filename = f"{config['prefix']}-{core}-Build{build}-R5-Linux-amd64.deb"
     result = output / filename
     if result.exists():
         raise ValueError('Refusing to overwrite an existing package')
@@ -153,7 +153,7 @@ def package(project, bundle, output, maintainer):
         if not shlibs:
             raise ValueError('Runtime dependency generation failed')
         # libmpv is loaded dynamically by media_kit and may not appear in NEEDED.
-        dependencies = shlibs + ', libmpv2, libsecret-1-0, xdg-utils'
+        dependencies = shlibs + ', libmpv2, libsecret-1-0, xdg-utils, ca-certificates'
         installed_size = sum(p.stat().st_size for p in stage.rglob('*') if p.is_file()) // 1024
         control = (f"Package: {config['package']}\nVersion: {deb_version}\nArchitecture: amd64\n"
                    f"Maintainer: {maintainer}\nSection: video\nPriority: optional\n"

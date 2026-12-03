@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 
 import '../core/models.dart';
 import 'media_kit_engine.dart';
+import 'linux_network_verification.dart';
 import 'play_request.dart';
 import 'player_model.dart';
 import 'player_prefs.dart';
@@ -111,9 +112,11 @@ Future<void> runLinuxPlaybackVerification(List<String> arguments) async {
       );
       final stateLog = Timer.periodic(const Duration(seconds: 2), (_) {
         final d = engine.diagnostics;
-        stdout.writeln('NATIVE_STATE $kind pos=${engine.position} duration=${engine.duration} '
+        stdout.writeln(
+          'NATIVE_STATE $kind pos=${engine.position} duration=${engine.duration} '
           'size=${engine.videoWidth}x${engine.videoHeight} codecs=${d.videoCodec}/${d.audioCodec} '
-          'output=${d.outputReady} paused=${engine.paused} buffering=${engine.buffering} error=${engine.lastError}');
+          'output=${d.outputReady} paused=${engine.paused} buffering=${engine.buffering} error=${engine.lastError}',
+        );
       });
       try {
         await waitFor(
@@ -194,6 +197,11 @@ Future<void> runLinuxPlaybackVerification(List<String> arguments) async {
     stdout.writeln('NATIVE_PLAYBACK_PASS graceful-failure');
     // media_kit defers native handle destruction by five seconds.
     await Future<void>.delayed(const Duration(seconds: 6));
+    await verifyLinuxNetwork(
+      directory,
+      (widget) => surface.value = widget,
+      _Host.new,
+    );
     stdout.writeln('NATIVE_PLAYBACK_ALL_PASS');
     await stdout.flush();
     exit(0);

@@ -6,13 +6,18 @@ import 'package:media_kit/media_kit.dart' as mk;
 import 'package:media_kit_video/media_kit_video.dart';
 
 import 'ca_bundle.dart';
+import 'playback_headers.dart';
 import 'engine.dart';
 import 'player_options.dart';
 import 'track_label.dart';
 import 'playback_diagnostics.dart';
 
 /// libmpv through media_kit. Initializes media_kit itself the first time one is made.
-class MediaKitEngine implements PlaybackEngine, DiagnosticPlaybackEngine {
+class MediaKitEngine
+    implements
+        PlaybackEngine,
+        DiagnosticPlaybackEngine,
+        RequestHeadersPlaybackEngine {
   MediaKitEngine({
     String? hwdec,
     bool tlsVerify = true,
@@ -21,7 +26,10 @@ class MediaKitEngine implements PlaybackEngine, DiagnosticPlaybackEngine {
   }) {
     mk.MediaKit.ensureInitialized(); // idempotent: main did it already, except on Windows, where libmpv loads with the first picture
     _player = mk.Player(
-      configuration: const mk.PlayerConfiguration(title: 'BattleStation TV'),
+      configuration: mk.PlayerConfiguration(
+        title: 'BattleStation TV',
+        logLevel: Platform.isLinux ? mk.MPVLogLevel.warn : mk.MPVLogLevel.error,
+      ),
     );
     _video = VideoController(
       _player,
@@ -47,11 +55,16 @@ class MediaKitEngine implements PlaybackEngine, DiagnosticPlaybackEngine {
     _subs = [
       _player.stream.playing.listen((p) => _paused = !p),
       _player.stream.error.listen(_onError),
+      _player.stream.log.listen(_onLog),
       _player.stream.track.listen((_) => _readSelection()),
       _player.stream.tracks.listen((_) => _readSelection()),
       _player.stream.position.listen((position) {
         if (position.inMilliseconds > 0) {
           _stage = PlaybackStage.playing;
+          if (position.inMicroseconds / 1e6 > _lastProgress + 0.05) {
+            _observedIssue = null;
+            _lastProgress = position.inMicroseconds / 1e6;
+          }
           unawaited(_readCodecs());
         }
       }),
@@ -74,7 +87,44 @@ class MediaKitEngine implements PlaybackEngine, DiagnosticPlaybackEngine {
   int _sid = 0;
   final _loads = LatestMediaLoad();
   PlaybackStage _stage = PlaybackStage.initializing;
-  PlaybackIssue? _issue;
+  PlaybackIssue? _issue, _observedIssue;
+  Map<String, String> _requestHeaders = const {};
+  bool _invalidHeaders = false;
+  double _lastProgress = 0;
+  @override
+  void setRequestHeaders(Map<String, String> headers) {
+    try {
+      _requestHeaders = PlaybackHeaders.validate(headers);
+      _invalidHeaders = false;
+    } catch (_) {
+      _requestHeaders = const {};
+      _invalidHeaders = true;
+    }
+  }
+
+  void _onLog(mk.PlayerLog log) {
+    if (_disposed || !const {'error', 'warn', 'fatal'}.contains(log.level))
+      return;
+    final component = log.prefix.split('/').first;
+    if (!const {
+      'ffmpeg',
+      'cplayer',
+      'stream',
+      'demux',
+      'lavf',
+      'network',
+      'tls',
+    }.contains(component))
+      return;
+    final issue = PlaybackIssue.fromBackend(log.text);
+    // Retain curated classification only, never the raw backend message.
+    if (issue.kind != PlaybackFailureKind.unknown) {
+      final previous = _observedIssue;
+      if (previous?.httpStatus == null || issue.httpStatus != null)
+        _observedIssue = issue;
+    }
+  }
+
   String? _protocol, _videoCodec, _audioCodec;
   bool _readingCodecs = false;
   @override
@@ -89,9 +139,14 @@ class MediaKitEngine implements PlaybackEngine, DiagnosticPlaybackEngine {
     videoCodec: _videoCodec,
     audioCodec: _audioCodec,
     outputReady: _video.id.value != null,
+    videoWidth: videoWidth,
+    videoHeight: videoHeight,
   );
   Future<void> _readCodecs() async {
-    if (_disposed || _readingCodecs || (_videoCodec != null && _audioCodec != null)) return;
+    if (_disposed ||
+        _readingCodecs ||
+        (_videoCodec != null && _audioCodec != null))
+      return;
     _readingCodecs = true;
     final generation = _loads.generation;
     try {
@@ -161,7 +216,9 @@ class MediaKitEngine implements PlaybackEngine, DiagnosticPlaybackEngine {
     for (final e in options.entries) {
       await _set(e.key, e.value);
     }
-    if (tlsVerify) {
+    // Desktop Linux must respect its maintained system roots (including roots
+    // explicitly trusted by the local administrator), not a stale mobile asset.
+    if (tlsVerify && !Platform.isLinux) {
       try {
         await _set('tls-ca-file', await CaBundle.path());
       } catch (_) {} // no asset (a test): mpv falls back to its own store
@@ -179,7 +236,10 @@ class MediaKitEngine implements PlaybackEngine, DiagnosticPlaybackEngine {
 
   /// An error log line is only a failure when mpv gave up on the file (it went idle); the ffmpeg reconnect logic logs and recovers.
   Future<void> _onError(String reason) async {
-    final issue = PlaybackIssue.fromBackend(reason);
+    final issue = PlaybackIssue.fromBackend(
+      reason,
+      network: _protocol == 'http' || _protocol == 'https',
+    );
     final generation = _loads.generation;
     await Future<void>.delayed(const Duration(milliseconds: 500));
     if (_disposed || generation != _loads.generation) return;
@@ -188,7 +248,7 @@ class MediaKitEngine implements PlaybackEngine, DiagnosticPlaybackEngine {
               .getProperty('idle-active')
               .timeout(const Duration(seconds: 2)) ==
           'yes') {
-        _failed(issue);
+        _failed(_observedIssue ?? issue);
       }
     } catch (_) {}
   }
@@ -255,6 +315,8 @@ class MediaKitEngine implements PlaybackEngine, DiagnosticPlaybackEngine {
     if (_disposed) return;
     _lastError = null;
     _issue = null;
+    _observedIssue = null;
+    _lastProgress = 0;
     _videoCodec = null;
     _audioCodec = null;
     final scheme = Uri.tryParse(source)?.scheme.toLowerCase();
@@ -277,13 +339,25 @@ class MediaKitEngine implements PlaybackEngine, DiagnosticPlaybackEngine {
     _paused = false;
     _aid = 0;
     _sid = 0;
+    if (_invalidHeaders) {
+      _failed(
+        const PlaybackIssue(
+          PlaybackFailureKind.initialization,
+          'Playback request headers are invalid.',
+        ),
+      );
+      return;
+    }
+    final headers = _requestHeaders;
     final from = start > 1 ? Duration(seconds: start.toInt()) : null;
     unawaited(
       _loads.submit(
         _ready,
         () async {
           _stage = PlaybackStage.loading;
-          await _player.open(mk.Media(source, start: from));
+          await _player.open(
+            mk.Media(source, start: from, httpHeaders: headers),
+          );
         },
         (error) => _failed(
           error is TimeoutException
@@ -291,7 +365,10 @@ class MediaKitEngine implements PlaybackEngine, DiagnosticPlaybackEngine {
                   PlaybackFailureKind.initialization,
                   'Media backend or video output initialization timed out.',
                 )
-              : PlaybackIssue.fromBackend(error),
+              : PlaybackIssue.fromBackend(
+                  error,
+                  network: _protocol == 'http' || _protocol == 'https',
+                ),
         ),
       ),
     );
