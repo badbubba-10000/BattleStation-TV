@@ -35,6 +35,7 @@ for path in "/home/qa/.config/$app_id" "/home/qa/.local/share/$app_id" "/home/qa
 done
 DEBIAN_FRONTEND=noninteractive apt-get install -y "$deb"
 python3 /ci/probe-locale.py
+python3 /ci/probe-http.py
 [[ $(dpkg-query -W -f='${Version}' "$package") == "$version" ]]
 [[ $(dpkg-query -W -f='${Architecture}' "$package") == amd64 ]]
 test -x "/usr/bin/$package"
