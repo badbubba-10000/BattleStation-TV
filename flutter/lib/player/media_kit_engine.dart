@@ -63,6 +63,7 @@ class MediaKitEngine
           _stage = PlaybackStage.playing;
           if (position.inMicroseconds / 1e6 > _lastProgress + 0.05) {
             _observedIssue = null;
+            _failurePending = false;
             _lastProgress = position.inMicroseconds / 1e6;
           }
           unawaited(_readCodecs());
@@ -82,6 +83,7 @@ class MediaKitEngine
   Future<void>? _shutdown;
   bool _paused = false;
   bool _disposed = false;
+  bool _failurePending = false;
   String? _lastError;
   int _aid = 0;
   int _sid = 0;
@@ -241,6 +243,7 @@ class MediaKitEngine
       network: _protocol == 'http' || _protocol == 'https',
     );
     final generation = _loads.generation;
+    _failurePending = true;
     await Future<void>.delayed(const Duration(milliseconds: 500));
     if (_disposed || generation != _loads.generation) return;
     try {
@@ -274,7 +277,12 @@ class MediaKitEngine
   @override
   bool get buffering => _player.state.buffering;
   @override
-  bool get atEof => _player.state.completed;
+  // An open failure also emits EOF. Let the deferred native error classify it
+  // before the controller treats it as a generic dropped live stream.
+  bool get atEof =>
+      _player.state.completed &&
+      !_failurePending &&
+      (_observedIssue == null || _issue != null);
   @override
   double get speed => _player.state.rate;
   @override
@@ -316,6 +324,7 @@ class MediaKitEngine
     _lastError = null;
     _issue = null;
     _observedIssue = null;
+    _failurePending = false;
     _lastProgress = 0;
     _videoCodec = null;
     _audioCodec = null;

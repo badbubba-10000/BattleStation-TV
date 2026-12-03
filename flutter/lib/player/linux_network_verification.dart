@@ -225,7 +225,9 @@ Future<void> verifyLinuxNetwork(
         await wait(() => model.core.failed, name, engine);
         final issue = engine.diagnostics.issue;
         if (expectedStatus != null && issue?.httpStatus != expectedStatus)
-          throw StateError('$name wrong HTTP status');
+          throw StateError(
+            '$name wrong HTTP status: status=${issue?.httpStatus} reason=${issue?.detail?.name} retries=${model.core.retryAttempts}',
+          );
         if (expectedDetail != null && issue?.detail != expectedDetail)
           throw StateError('$name wrong safe classification: ${issue?.detail}');
         if (exhaust
