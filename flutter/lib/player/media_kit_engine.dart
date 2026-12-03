@@ -28,7 +28,9 @@ class MediaKitEngine
     _player = mk.Player(
       configuration: mk.PlayerConfiguration(
         title: 'BattleStation TV',
-        logLevel: Platform.isLinux ? mk.MPVLogLevel.warn : mk.MPVLogLevel.error,
+        logLevel: Platform.isLinux
+            ? mk.MPVLogLevel.warn
+            : mk.MPVLogLevel.error,
       ),
     );
     _video = VideoController(
@@ -64,6 +66,7 @@ class MediaKitEngine
           if (position.inMicroseconds / 1e6 > _lastProgress + 0.05) {
             _observedIssue = null;
             _failurePending = false;
+            _stopNetworkTrace();
             _lastProgress = position.inMicroseconds / 1e6;
           }
           unawaited(_readCodecs());
@@ -84,6 +87,7 @@ class MediaKitEngine
   bool _paused = false;
   bool _disposed = false;
   bool _failurePending = false;
+  bool _networkTracing = false;
   String? _lastError;
   int _aid = 0;
   int _sid = 0;
@@ -105,8 +109,16 @@ class MediaKitEngine
   }
 
   void _onLog(mk.PlayerLog log) {
-    if (_disposed || !const {'error', 'warn', 'fatal'}.contains(log.level))
+    if (_disposed) return;
+    // FFmpeg returns some authentication failures without an error-level status.
+    // Its response line is trace-level in distro mpv. Inspect that line only;
+    // never print or retain protocol traces (which can contain credentials).
+    final ordinary = const {'error', 'warn', 'fatal'}.contains(log.level);
+    if (!ordinary &&
+        !(log.prefix.startsWith('ffmpeg') &&
+            (log.text.contains('HTTP/') || log.text.contains('http_code=')))) {
       return;
+    }
     final component = log.prefix.split('/').first;
     if (!const {
       'ffmpeg',
@@ -171,8 +183,15 @@ class MediaKitEngine
     }
   }
 
+  void _stopNetworkTrace() {
+    if (!_networkTracing || _disposed) return;
+    _networkTracing = false;
+    unawaited(_native.setDiagnosticLogLevel('warn').catchError((Object _) {}));
+  }
+
   void _failed(PlaybackIssue issue) {
     if (_disposed) return;
+    _stopNetworkTrace();
     _issue = issue;
     _stage = PlaybackStage.failed;
     _lastError = issue.message;
@@ -364,6 +383,10 @@ class MediaKitEngine
         _ready,
         () async {
           _stage = PlaybackStage.loading;
+          if (Platform.isLinux) {
+            _networkTracing = _protocol == 'http' || _protocol == 'https';
+            await _native.setDiagnosticLogLevel(_networkTracing ? 'trace' : 'warn');
+          }
           await _player.open(
             mk.Media(source, start: from, httpHeaders: headers),
           );

@@ -33,7 +33,7 @@ assert handle
 try:
     for k,v in [(b"vo",b"null"),(b"ao",b"null"),(b"terminal",b"no")]:
         assert mpv.mpv_set_option_string(handle,k,v)>=0
-    assert mpv.mpv_request_log_messages(handle,b"v")>=0
+    assert mpv.mpv_request_log_messages(handle,b"trace")>=0
     assert mpv.mpv_initialize(handle)>=0
     url = f"http://127.0.0.1:{server.server_port}/synthetic.ts".encode()
     assert mpv.mpv_command(handle,(c.c_char_p*3)(b"loadfile",url,None))>=0

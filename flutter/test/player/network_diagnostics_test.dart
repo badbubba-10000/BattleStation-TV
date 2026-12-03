@@ -15,6 +15,16 @@ class _Failure extends FakeEngine implements DiagnosticPlaybackEngine {
 }
 
 void main() {
+  test('FFmpeg trace-only HTTP response status is safely classified', () {
+    for (final line in [
+      "http: header='HTTP/1.1 401 Unauthorized'",
+      'http: http_code=401',
+    ]) {
+      final issue = PlaybackIssue.fromBackend(line);
+      expect(issue.httpStatus, 401);
+      expect(issue.retryable, isFalse);
+    }
+  });
   test('credential and path words cannot forge a backend classification', () {
     final issue = PlaybackIssue.fromBackend(
       'Failed to open https://private.invalid/tls-decoder-format-secret/stream?status=403',

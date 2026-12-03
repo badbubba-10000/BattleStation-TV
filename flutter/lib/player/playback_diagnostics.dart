@@ -50,7 +50,7 @@ class PlaybackIssue {
         )
         .toLowerCase();
     final code = RegExp(
-      r'(?:http(?: error| status)?|https?/\d(?:\.\d)?|server returned|status code)\s*[:=]?\s*([1-5]\d{2})\b',
+      r'(?:http(?: error| status)?|https?/\d(?:\.\d)?|server returned|status code|http_code)\s*[:=]?\s*([1-5]\d{2})\b',
     ).firstMatch(text)?.group(1);
     final status = code == null ? null : int.parse(code);
     if (status == 401 || status == 403) {
