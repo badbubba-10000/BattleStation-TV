@@ -32,12 +32,14 @@ class PlaybackIssue {
     this.httpStatus,
     this.retryable = false,
     this.detail,
+    this.transportCheck = false,
   });
   final PlaybackFailureKind kind;
   final String message;
   final int? httpStatus;
   final bool retryable;
   final BackendFailureDetail? detail;
+  final bool transportCheck;
 
   /// Raw backend messages may include credentials. Retain only curated fields.
   factory PlaybackIssue.fromBackend(Object error, {bool network = false}) {
@@ -122,6 +124,7 @@ class PlaybackIssue {
     if (text.contains('timeout') ||
         text.contains('timed out') ||
         text.contains('connection') ||
+        text.contains('host lookup') ||
         text.contains('resolve') ||
         text.contains('name or service not known') ||
         text.contains('getaddrinfo') ||
@@ -134,7 +137,8 @@ class PlaybackIssue {
         retryable: status == null || status >= 500,
         detail: status != null
             ? BackendFailureDetail.httpResponse
-            : (text.contains('resolve') ||
+            : (text.contains('host lookup') ||
+                  text.contains('resolve') ||
                   text.contains('getaddrinfo') ||
                   text.contains('name or service not known'))
             ? BackendFailureDetail.dnsResolution

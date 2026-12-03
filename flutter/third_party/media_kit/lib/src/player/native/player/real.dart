@@ -1233,25 +1233,6 @@ class NativePlayer extends PlatformPlayer {
     return ctx.address;
   }
 
-  /// BSTV Linux diagnostics: change the client log threshold without retaining
-  /// credential-bearing traces after stream initialization.
-  Future<void> setDiagnosticLogLevel(String level) async {
-    if (!const {'warn', 'trace'}.contains(level)) {
-      throw ArgumentError('Unsupported diagnostic log level.');
-    }
-    await waitForPlayerInitialization;
-    if (disposed || ctx == nullptr) {
-      throw StateError('libmpv player is not available.');
-    }
-    final value = level.toNativeUtf8();
-    try {
-      final result = mpv.mpv_request_log_messages(ctx, value.cast());
-      if (result < 0) throw StateError('Native diagnostics configuration failed.');
-    } finally {
-      calloc.free(value);
-    }
-  }
-
   /// Sets property for the internal libmpv instance of this [Player].
   /// Please use this method only if you know what you are doing, existing methods in [Player] implementation are suited for the most use cases.
   ///

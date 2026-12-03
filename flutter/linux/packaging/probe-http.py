@@ -31,7 +31,7 @@ mpv.mpv_wait_event.restype = c.POINTER(Event)
 handle = mpv.mpv_create()
 assert handle
 try:
-    for k,v in [(b"vo",b"null"),(b"ao",b"null"),(b"terminal",b"no")]:
+    for k,v in [(b"vo",b"null"),(b"ao",b"null"),(b"terminal",b"no"),(b"ytdl",b"no"),(b"load-scripts",b"no"),(b"config",b"no")]:
         assert mpv.mpv_set_option_string(handle,k,v)>=0
     assert mpv.mpv_request_log_messages(handle,b"trace")>=0
     assert mpv.mpv_initialize(handle)>=0

@@ -7,6 +7,7 @@ import 'package:media_kit_video/media_kit_video.dart';
 
 import 'ca_bundle.dart';
 import 'playback_headers.dart';
+import 'network_failure_probe.dart';
 import 'engine.dart';
 import 'player_options.dart';
 import 'track_label.dart';
@@ -28,9 +29,7 @@ class MediaKitEngine
     _player = mk.Player(
       configuration: mk.PlayerConfiguration(
         title: 'BattleStation TV',
-        logLevel: Platform.isLinux
-            ? mk.MPVLogLevel.warn
-            : mk.MPVLogLevel.error,
+        logLevel: Platform.isLinux ? mk.MPVLogLevel.warn : mk.MPVLogLevel.error,
       ),
     );
     _video = VideoController(
@@ -66,7 +65,6 @@ class MediaKitEngine
           if (position.inMicroseconds / 1e6 > _lastProgress + 0.05) {
             _observedIssue = null;
             _failurePending = false;
-            _stopNetworkTrace();
             _lastProgress = position.inMicroseconds / 1e6;
           }
           unawaited(_readCodecs());
@@ -87,7 +85,7 @@ class MediaKitEngine
   bool _paused = false;
   bool _disposed = false;
   bool _failurePending = false;
-  bool _networkTracing = false;
+  Uri? _networkUri;
   String? _lastError;
   int _aid = 0;
   int _sid = 0;
@@ -110,15 +108,7 @@ class MediaKitEngine
 
   void _onLog(mk.PlayerLog log) {
     if (_disposed) return;
-    // FFmpeg returns some authentication failures without an error-level status.
-    // Its response line is trace-level in distro mpv. Inspect that line only;
-    // never print or retain protocol traces (which can contain credentials).
-    final ordinary = const {'error', 'warn', 'fatal'}.contains(log.level);
-    if (!ordinary &&
-        !(log.prefix.startsWith('ffmpeg') &&
-            (log.text.contains('HTTP/') || log.text.contains('http_code=')))) {
-      return;
-    }
+    if (!const {'error', 'warn', 'fatal'}.contains(log.level)) return;
     final component = log.prefix.split('/').first;
     if (!const {
       'ffmpeg',
@@ -184,15 +174,8 @@ class MediaKitEngine
     }
   }
 
-  void _stopNetworkTrace() {
-    if (!_networkTracing || _disposed) return;
-    _networkTracing = false;
-    unawaited(_native.setDiagnosticLogLevel('warn').catchError((Object _) {}));
-  }
-
   void _failed(PlaybackIssue issue) {
     if (_disposed) return;
-    _stopNetworkTrace();
     _issue = issue;
     _stage = PlaybackStage.failed;
     _lastError = issue.message;
@@ -271,7 +254,27 @@ class MediaKitEngine
               .getProperty('idle-active')
               .timeout(const Duration(seconds: 2)) ==
           'yes') {
-        _failed(_observedIssue ?? issue);
+        var failure = _observedIssue ?? issue;
+        final uri = _networkUri;
+        if (Platform.isLinux &&
+            failure.kind == PlaybackFailureKind.unknown &&
+            uri != null) {
+          String? userAgent;
+          try {
+            userAgent = await _native
+                .getProperty('user-agent')
+                .timeout(const Duration(milliseconds: 500));
+          } catch (_) {}
+          failure =
+              await probeNetworkFailure(
+                uri,
+                headers: _requestHeaders,
+                userAgent: userAgent,
+              ) ??
+              failure;
+        }
+        if (_disposed || generation != _loads.generation) return;
+        _failed(failure);
       }
     } catch (_) {}
   }
@@ -364,6 +367,9 @@ class MediaKitEngine
         }.contains(scheme)
         ? scheme
         : null;
+    _networkUri = _protocol == 'http' || _protocol == 'https'
+        ? Uri.tryParse(source)
+        : null;
     _stage = PlaybackStage.initializing;
     _paused = false;
     _aid = 0;
@@ -384,10 +390,6 @@ class MediaKitEngine
         _ready,
         () async {
           _stage = PlaybackStage.loading;
-          if (Platform.isLinux) {
-            _networkTracing = _protocol == 'http' || _protocol == 'https';
-            await _native.setDiagnosticLogLevel(_networkTracing ? 'trace' : 'warn');
-          }
           await _player.open(
             mk.Media(source, start: from, httpHeaders: headers),
           );
@@ -502,6 +504,8 @@ class MediaKitEngine
   void dispose() {
     if (_disposed) return;
     _disposed = true;
+    _networkUri = null;
+    _requestHeaders = const {};
     _loads.dispose();
     for (final s in _subs) {
       s.cancel();
