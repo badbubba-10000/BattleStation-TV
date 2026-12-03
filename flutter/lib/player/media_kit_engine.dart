@@ -131,6 +131,7 @@ class MediaKitEngine
     }.contains(component))
       return;
     final issue = PlaybackIssue.fromBackend(log.text);
+    if (issue.httpStatus != null && issue.httpStatus! < 400) return;
     // Retain curated classification only, never the raw backend message.
     if (issue.kind != PlaybackFailureKind.unknown) {
       final previous = _observedIssue;
