@@ -8,8 +8,8 @@
 
 A free, customizable IPTV and entertainment player for Windows, Android, Android TV, and Google TV. Built with privacy, personalization, and ease of use in mind.
 
-![Version](https://img.shields.io/badge/Version-2.13.0-blue)
-![Build](https://img.shields.io/badge/Build-16-blue)
+![Version](https://img.shields.io/badge/Version-2.14.0-blue)
+![Build](https://img.shields.io/badge/Build-17-blue)
 ![Windows](https://img.shields.io/badge/Windows-x64-0078D4)
 ![Android](https://img.shields.io/badge/Android-8.0%2B-3DDC84)
 ![License](https://img.shields.io/badge/License-GPLv3-green)
@@ -50,14 +50,14 @@ This project is actively being developed, with new features, customization optio
 
 See the latest published GitHub release for the currently available stable version.
 
-- Stable release: 2.13.0
+- Stable release: 2.14.0
 - Build: 16
-- Release name: Entertainment & Appearance Evolution Update
-- Release tag: `v2.13.0+16`
+- Release name: Adaptive Experience Update
+- Release tag: `v2.14.0+17`
 - Distribution: GitHub Releases
 - License: GNU General Public License version 3
 
-## What's New in 2.13.0 — Build 16
+## What's New in 2.14.0 — Build 17
 
 - Full vertically scrollable Movies and Series catalogs, including category browsing.
 - Twelve catalog display modes, with Auto Grid as the default.
@@ -160,10 +160,10 @@ Download the appropriate package from [Official GitHub Releases](https://github.
 
 | File | Purpose |
 |---|---|
-| `BattleStation-TV-2.13.0-Build-16-Setup.exe` | Complete Windows installer |
-| `BattleStation-TV-2.13.0-Build-16.apk` | Universal Android installer |
-| `BattleStation-TV-2.13.0-Build-16-Setup.exe.sha256` | Windows installer checksum |
-| `BattleStation-TV-2.13.0-Build-16.apk.sha256` | Android installer checksum |
+| `BattleStation-TV-2.14.0-Build-17-Setup.exe` | Complete Windows installer |
+| `BattleStation-TV-2.14.0-Build-17.apk` | Universal Android installer |
+| `BattleStation-TV-2.14.0-Build-17-Setup.exe.sha256` | Windows installer checksum |
+| `BattleStation-TV-2.14.0-Build-17.apk.sha256` | Android installer checksum |
 | `SHA256SUMS.txt` | Combined installer checksums |
 
 ### Windows
@@ -184,7 +184,7 @@ Download the appropriate package from [Official GitHub Releases](https://github.
 SHA-256 files let you check whether a downloaded installer matches the published file. They are not installers and are not required to launch the application. On Windows, run the following in PowerShell from the download folder and compare the result with the published checksum:
 
 ```powershell
-Get-FileHash .\BattleStation-TV-2.13.0-Build-16-Setup.exe -Algorithm SHA256
+Get-FileHash .\BattleStation-TV-2.14.0-Build-17-Setup.exe -Algorithm SHA256
 ```
 
 GitHub also generates source archives automatically; these are not installation packages.
@@ -260,3 +260,59 @@ Your Entertainment. Your Interface. Your Way.
 Free. Customizable. Open Source.
 
 </div>
+
+<!-- BUILD17-SUPPORT-START -->
+## Adaptive Experience Update - 2.14.0+17 (Beta)
+
+| Platform | Channel | Download |
+|---|---|---|
+| Windows x64 | Beta | [BattleStation-TV-2.14.0-Build-17-Setup.exe](https://github.com/badbubba-10000/BattleStation-TV/releases/download/v2.14.0+17/BattleStation-TV-2.14.0-Build-17-Setup.exe) |
+| Android universal | Beta | [BattleStation-TV-2.14.0-Build-17.apk](https://github.com/badbubba-10000/BattleStation-TV/releases/download/v2.14.0+17/BattleStation-TV-2.14.0-Build-17.apk) |
+| Linux AMD64 | Early Beta | [BattleStation-TV-2.14.0-Build-17-Linux-amd64.deb](https://github.com/badbubba-10000/BattleStation-TV/releases/download/v2.14.0+17/BattleStation-TV-2.14.0-Build-17-Linux-amd64.deb) |
+
+[Checksums](https://github.com/badbubba-10000/BattleStation-TV/releases/download/v2.14.0+17/SHA256SUMS.txt) | [Corresponding source](https://github.com/badbubba-10000/BattleStation-TV/releases/download/v2.14.0+17/BattleStation-TV-2.14.0-Build-17-Corresponding-Source.zip)
+
+## Installation and updates
+
+**Windows:** Download the Setup EXE, close the running application, run setup and review the legal notice and license. Back up important settings before updating.
+
+**Android / Android TV / Google TV:** Download the universal APK from this repository. On compatible devices, allow installation from the trusted app used to open the APK. Install over the existing signed application if compatible; do not uninstall first without a backup.
+
+**Beta updates:** These releases are prereleases. If the app offers a beta update channel, enable it to receive beta updates; otherwise download the matching package manually. Never install the other edition as an update.
+
+## Frequently asked questions and troubleshooting
+
+| Question or problem | What to try |
+|---|---|
+| Does BattleStation TV include subscriptions or channels? | No. Supply your own authorized playlist or provider account. |
+| My playlist says expired. | Verify the expiration with your IPTV provider. The app cannot renew a provider subscription. |
+| My playlist is stuck syncing. | Allow large libraries time to load. If progress is frozen, close and reopen the app, then retry syncing. |
+| My playlist will not load. | Check the provider URL, credentials, internet connection and provider service status. |
+| One channel or movie will not play. | Try another stream. If only one fails, ask your provider about that stream. |
+| Playback buffers. | Check the network, try another stream and restart the app. |
+| TV guide is empty. | Refresh the EPG and confirm your provider supplies guide data. |
+| Artwork is missing. | Refresh the library and check metadata settings and network access. |
+| Settings are not syncing. | Check your sync account, connection and selected sync options. |
+| APK will not install. | Check device compatibility, storage, package signature and permission to install from the trusted source. |
+| How do I report a problem? | Include version, platform, steps to reproduce and sanitized diagnostics. Never post passwords, tokens or playlist URLs containing credentials. |
+| Is this a finished release? | No. It is beta software; bugs and compatibility issues remain possible. |
+
+## Privacy and licensing
+
+Review the application Legal & Privacy notice and applicable license documents. IPTV content is not included. Back up settings before resetting data. Applicable GPL rights and third-party license terms remain unaffected. Source and checksums are linked above.
+
+## Linux - Early Beta (BattleStation TV only)
+
+Linux shares version 2.14.0+17 with Windows and Android, but its native implementation is at an earlier beta stage. The AMD64 DEB was installed on Linux Mint 22.1 and Lubuntu 26.10; movie video was verified on Mint and audio on Lubuntu. Other distributions, devices and playback scenarios require further testing.
+
+Install the downloaded DEB with a compatible package manager, or from a terminal in the download directory run:
+
+    sudo apt install ./BattleStation-TV-2.14.0-Build-17-Linux-amd64.deb
+
+If the interface is clipped in VMware, a temporary diagnostic workaround is to launch from a graphical desktop terminal with:
+
+    GDK_SCALE=1 GDK_DPI_SCALE=1 LIBGL_ALWAYS_SOFTWARE=1 battlestation-tv
+
+This is not a permanent graphics fix. For missing audio, check the system output device and volume. For dependencies, use the package manager rather than installing random libraries. Report the distribution, architecture and graphics environment with sanitized diagnostics.
+
+<!-- BUILD17-SUPPORT-END -->
