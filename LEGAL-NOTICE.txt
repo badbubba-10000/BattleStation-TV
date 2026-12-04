@@ -1,0 +1,20 @@
+BattleStation TV
+Legal & Privacy — revision 2026-12-03.1
+
+Terms of use and IPTV disclaimer
+BattleStation TV is an independent, free media player. It does not supply, sell, host or endorse IPTV subscriptions, channels, films or series. Use sources you are authorized to access and comply with applicable law and provider terms. Recording, downloading and redistribution may require permission. Provider availability, accuracy, rights and compatibility are not guaranteed. Third-party names and marks belong to their owners; no endorsement is implied.
+
+Privacy and local data
+BattleStation TV is designed without developer-operated advertising analytics or user tracking. IPTV account credentials and source URLs are stored locally and are not intended to be included in cloud appearance backups. Local settings, library data, viewing history, cached artwork and optional recordings or downloads can remain on your device. Protect your device and exported backups. Use the available cache, account, backup and reset controls to manage local data. Removing the application may not remove every file or backup.
+
+Network services and optional sync
+Connecting to an IPTV provider, artwork or metadata host, checking GitHub for updates, or using an available optional cloud service can disclose connection data such as your IP address and requested resources to that service. Provider authentication is sent to the provider when needed. Third-party services have their own privacy terms. Optional cloud account and sync features, where available, have separate controls and disclosures. Demo settings added by this update use simulated data and do not require an IPTV login.
+
+Diagnostics and support
+Connection diagnostics are optional. Diagnostic logs may contain technical information about errors and device behavior. Review any copied or exported diagnostic information before sharing it; do not share passwords, tokens, private URLs or personal data. The application is not intended to submit crash reports automatically to the developer. Support is voluntary and no response time or continued availability is promised.
+
+Updates, warranty and liability
+Updates are optional and may change compatibility or functionality. Keep independent backups of important data. The software is provided without warranty to the extent permitted by applicable law, including implied warranties of merchantability and fitness for a particular purpose. To the extent permitted by applicable law, the developers and contributors are not liable for damages arising from use or inability to use the software. Nothing in this notice excludes rights or remedies that cannot lawfully be excluded.
+
+Open-source rights and attribution
+BattleStation TV is independently modified from IPTVMac by Goelir and contributors. Applicable covered code is distributed under GNU GPL version 3. The GPL governs copying, modifying and redistributing covered code. This notice does not add restrictions to GPL rights or replace the license or third-party notices. Complete corresponding source must be made available in accordance with the GPL. See Open-source licenses & credits in the application and the official release documentation. Acknowledging receipt of this notice does not waive statutory or open-source rights.
