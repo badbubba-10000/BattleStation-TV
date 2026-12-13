@@ -8,8 +8,8 @@
 
 A free, customizable IPTV and entertainment player for Windows, Android, Android TV, and Google TV. Built with privacy, personalization, and ease of use in mind.
 
-![Version](https://img.shields.io/badge/Version-2.14.0-blue)
-![Build](https://img.shields.io/badge/Build-17-blue)
+![Version](https://img.shields.io/badge/Version-2.15.0-blue)
+![Build](https://img.shields.io/badge/Build-18-blue)
 ![Windows](https://img.shields.io/badge/Windows-x64-0078D4)
 ![Android](https://img.shields.io/badge/Android-8.0%2B-3DDC84)
 ![License](https://img.shields.io/badge/License-GPLv3-green)
@@ -17,9 +17,9 @@ A free, customizable IPTV and entertainment player for Windows, Android, Android
 
 ## Official Downloads
 
-[![Windows Download](https://img.shields.io/badge/Download-Windows_Installer-0078D4?style=for-the-badge&logo=windows)](https://github.com/badbubba-10000/BattleStation-TV/releases/latest)
+[![Windows Download](https://img.shields.io/badge/Download-Windows_Installer-0078D4?style=for-the-badge&logo=windows)](https://github.com/badbubba-10000/BattleStation-TV/releases/download/v2.15.0%2B18/BattleStation-TV-2.15.0-Build-18-Setup.exe)
 
-[![Android Download](https://img.shields.io/badge/Download-Universal_Android_APK-3DDC84?style=for-the-badge&logo=android)](https://github.com/badbubba-10000/BattleStation-TV/releases/latest)
+[![Android Download](https://img.shields.io/badge/Download-Universal_Android_APK-3DDC84?style=for-the-badge&logo=android)](https://github.com/badbubba-10000/BattleStation-TV/releases/download/v2.15.0%2B18/BattleStation-TV-2.15.0-Build-18.apk)
 
 [Latest Release](https://github.com/badbubba-10000/BattleStation-TV/releases/latest) |
 [All Releases](https://github.com/badbubba-10000/BattleStation-TV/releases) |
@@ -50,14 +50,14 @@ This project is actively being developed, with new features, customization optio
 
 See the latest published GitHub release for the currently available stable version.
 
-- Stable release: 2.14.0
-- Build: 16
-- Release name: Adaptive Experience Update
-- Release tag: `v2.14.0+17`
+- Stable release: 2.15.0
+- Build: 18
+- Release name: Entertainment Experience Revolution Update
+- Release tag: `v2.15.0+18`
 - Distribution: GitHub Releases
 - License: GNU General Public License version 3
 
-## What's New in 2.14.0 — Build 17
+## What's New in 2.15.0 — Build 18
 
 - Full vertically scrollable Movies and Series catalogs, including category browsing.
 - Twelve catalog display modes, with Auto Grid as the default.
@@ -144,7 +144,7 @@ Update availability depends on the published release, installed version and devi
 | Android TV (8.0+) | Supported | Universal APK |
 | Google TV | Supported on compatible devices | Universal APK |
 | Android emulators (x86-64, including compatible BlueStacks instances) | Supported architecture | Universal APK |
-| Linux desktop | Planned for a future update; not yet available | — |
+| Linux desktop | Previous Build 17 Early Beta | AMD64 DEB (see historical section) |
 | Windows 32-bit | Not supported | — |
 | Windows ARM64 | No native build distributed | — |
 | Apple platforms (macOS, iOS, iPadOS, tvOS) | Not supported | — |
@@ -160,11 +160,14 @@ Download the appropriate package from [Official GitHub Releases](https://github.
 
 | File | Purpose |
 |---|---|
-| `BattleStation-TV-2.14.0-Build-17-Setup.exe` | Complete Windows installer |
-| `BattleStation-TV-2.14.0-Build-17.apk` | Universal Android installer |
-| `BattleStation-TV-2.14.0-Build-17-Setup.exe.sha256` | Windows installer checksum |
-| `BattleStation-TV-2.14.0-Build-17.apk.sha256` | Android installer checksum |
-| `SHA256SUMS.txt` | Combined installer checksums |
+| `BattleStation-TV-2.15.0-Build-18-Setup.exe` | Complete Windows installer |
+| `BattleStation-TV-2.15.0-Build-18.apk` | Universal Android installer |
+| `BattleStation-TV-2.15.0-Build-18-Setup.exe.sha256` | Windows installer checksum |
+| `BattleStation-TV-2.15.0-Build-18.apk.sha256` | Android installer checksum |
+
+<!-- BUILD18-ASSETS -->
+[Windows checksum](https://github.com/badbubba-10000/BattleStation-TV/releases/download/v2.15.0%2B18/BattleStation-TV-2.15.0-Build-18-Setup.exe.sha256) | [Android checksum](https://github.com/badbubba-10000/BattleStation-TV/releases/download/v2.15.0%2B18/BattleStation-TV-2.15.0-Build-18.apk.sha256) | Build 18 corresponding source and combined checksums are pending verification.
+<!-- /BUILD18-ASSETS -->
 
 ### Windows
 
@@ -184,7 +187,7 @@ Download the appropriate package from [Official GitHub Releases](https://github.
 SHA-256 files let you check whether a downloaded installer matches the published file. They are not installers and are not required to launch the application. On Windows, run the following in PowerShell from the download folder and compare the result with the published checksum:
 
 ```powershell
-Get-FileHash .\BattleStation-TV-2.14.0-Build-17-Setup.exe -Algorithm SHA256
+Get-FileHash .\BattleStation-TV-2.15.0-Build-18-Setup.exe -Algorithm SHA256
 ```
 
 GitHub also generates source archives automatically; these are not installation packages.
@@ -235,7 +238,7 @@ See the [Developer Build Guide](BUILDING.md) for development environment and com
 
 The application uses Flutter and Dart.
 
-The Windows and Android project source in this repository is organized under the `flutter` directory. Linux support is planned, not currently distributed.
+The Windows and Android project source in this repository is organized under the `flutter` directory. Linux Build 17 Early Beta remains available; no Linux Build 18 package is distributed.
 
 Original upstream platform source may remain in this repository. Its presence does not mean BattleStation TV distributes builds for those platforms.
 
@@ -262,6 +265,8 @@ Free. Customizable. Open Source.
 </div>
 
 <!-- BUILD17-SUPPORT-START -->
+> Historical Build 17 information; Windows and Android Build 18 are the current stable release.
+
 ## Adaptive Experience Update - 2.14.0+17 (Beta)
 
 | Platform | Channel | Download |
@@ -303,7 +308,7 @@ Review the application Legal & Privacy notice and applicable license documents. 
 
 ## Linux - Early Beta (BattleStation TV only)
 
-Linux shares version 2.14.0+17 with Windows and Android, but its native implementation is at an earlier beta stage. The AMD64 DEB was installed on Linux Mint 22.1 and Lubuntu 26.10; movie video was verified on Mint and audio on Lubuntu. Other distributions, devices and playback scenarios require further testing.
+Linux remains on historical version 2.14.0+17, but its native implementation is at an earlier beta stage. The AMD64 DEB was installed on Linux Mint 22.1 and Lubuntu 26.10; movie video was verified on Mint and audio on Lubuntu. Other distributions, devices and playback scenarios require further testing.
 
 Install the downloaded DEB with a compatible package manager, or from a terminal in the download directory run:
 
