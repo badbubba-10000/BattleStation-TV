@@ -321,3 +321,12 @@ If the interface is clipped in VMware, a temporary diagnostic workaround is to l
 This is not a permanent graphics fix. For missing audio, check the system output device and volume. For dependencies, use the package manager rather than installing random libraries. Report the distribution, architecture and graphics environment with sanitized diagnostics.
 
 <!-- BUILD17-SUPPORT-END -->
+
+
+## Build 18 source code
+
+- [Sanitized source snapshot](https://github.com/badbubba-10000/BattleStation-TV/releases/download/v2.15.0%2B18/BattleStation-TV-2.15.0-Build-18-Sanitized-Source.zip)
+- [Source SHA-256](https://github.com/badbubba-10000/BattleStation-TV/releases/download/v2.15.0%2B18/BattleStation-TV-2.15.0-Build-18-Sanitized-Source.zip.sha256)
+- [SHA256SUMS.txt](https://github.com/badbubba-10000/BattleStation-TV/releases/download/v2.15.0%2B18/SHA256SUMS.txt)
+
+The sanitized snapshot was independently debug-built for Windows and Android. Exact corresponding-source verification remains pending.
